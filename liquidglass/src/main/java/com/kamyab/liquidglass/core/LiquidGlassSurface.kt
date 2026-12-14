@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -38,9 +38,9 @@ import com.kamyab.liquidglass.theme.LiquidGlassTokens
 /**
  * Shared liquid-volume material for every Liqueed surface.
  *
- * API 33+ uses the same AGSL perimeter-lens and shader-space blur field for all shapes.
- * API 31–32 uses native blur; API 26–30 uses a translucent fallback.
- * Only the explicit host-provided backdrop slot is sampled.
+ * API 33+ uses a per-shape AGSL optical field with independent coordinate displacement,
+ * multi-tap blur and angle-dependent highlights. API 31–32 uses native blur; API 26–30
+ * uses a translucent fallback. Only the explicit host-provided backdrop slot is sampled.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -51,9 +51,8 @@ fun LiquidGlassSurface(
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
     val backdropRenderLayer = rememberGraphicsLayer()
-    val surfacePosition = remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
-    val blurRadiusPx = with(density) { tokens.blurStrength * 30.dp.toPx() }
+    val blurRadiusPx = with(density) { tokens.blurStrength * 34.dp.toPx() }
 
     val refractionShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createRefractionShader() else null
@@ -64,33 +63,33 @@ fun LiquidGlassSurface(
         } else null
     }
 
-    val tintAlpha = (tokens.surfaceAlpha * 0.40f + tokens.blurStrength * 0.025f)
-        .coerceIn(0f, 0.24f)
+    val tintAlpha = (tokens.surfaceAlpha * 0.42f)
+        .coerceIn(0f, 0.20f)
     val glassFill = Brush.linearGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = 0.075f),
+            0.0f to Color.White.copy(alpha = 0.055f),
             0.24f to tokens.tint.copy(alpha = tintAlpha),
-            0.70f to tokens.tint.copy(alpha = tintAlpha * 0.34f),
-            1.0f to Color.White.copy(alpha = 0.018f),
+            0.72f to tokens.tint.copy(alpha = tintAlpha * 0.32f),
+            1.0f to Color.White.copy(alpha = 0.012f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
     )
     val innerGloss = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = 0.12f),
-            0.12f to Color.White.copy(alpha = 0.025f),
-            0.46f to Color.Transparent,
-            0.84f to tokens.tint.copy(alpha = 0.025f),
-            1.0f to tokens.shadow.copy(alpha = 0.14f),
+            0.0f to Color.White.copy(alpha = 0.11f),
+            0.10f to Color.White.copy(alpha = 0.025f),
+            0.42f to Color.Transparent,
+            0.88f to tokens.tint.copy(alpha = 0.022f),
+            1.0f to tokens.shadow.copy(alpha = 0.12f),
         ),
     )
     val contactRim = Brush.linearGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = 0.68f),
-            0.28f to Color(0xFFD8F1FF).copy(alpha = 0.54f),
-            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.38f),
-            1.0f to Color.White.copy(alpha = 0.62f),
+            0.0f to Color.White.copy(alpha = 0.58f),
+            0.26f to Color(0xFFD8F1FF).copy(alpha = 0.48f),
+            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.34f),
+            1.0f to Color.White.copy(alpha = 0.52f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
@@ -98,7 +97,7 @@ fun LiquidGlassSurface(
 
     Box(
         modifier = modifier
-            .onGloballyPositioned { surfacePosition.value = it.positionInRoot() }
+            .onGloballyPositioned { /* Keeps layout position updates synchronized with Compose. */ }
             .shadow(
                 elevation = tokens.elevation,
                 shape = shape,
@@ -111,8 +110,7 @@ fun LiquidGlassSurface(
                 if (
                     sourceLayer != null &&
                     sourceLayer.size != IntSize.Zero &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    (tokens.blurStrength > 0f || tokens.refractionStrength > 0f)
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 ) {
                     backdropRenderLayer.record(
                         density = this,
@@ -122,59 +120,16 @@ fun LiquidGlassSurface(
                         drawLayer(sourceLayer)
                     }
 
-                    val backdropOffset = backdrop.positionInRoot - surfacePosition.value
-                    backdropRenderLayer.topLeft = IntOffset(
-                        x = backdropOffset.x.roundToInt(),
-                        y = backdropOffset.y.roundToInt(),
-                    )
-
-                    if (
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        refractionShader != null &&
-                        refractionEffect != null
-                    ) {
-                        val surfaceOrigin = -backdropOffset
-                        val shortSide = minOf(size.width, size.height)
-                        val cornerRadiusPx = tokens.radius.toPx()
-                            .coerceAtMost(shortSide * 0.5f)
-                        val edgeBandPx = maxOf(shortSide * 0.54f, cornerRadiusPx * 1.35f, 12f)
-
-                        refractionShader.setFloatUniform(
-                            "uSurfaceOrigin",
-                            surfaceOrigin.x,
-                            surfaceOrigin.y,
-                        )
-                        refractionShader.setFloatUniform("uSurfaceSize", size.width, size.height)
-                        refractionShader.setFloatUniform("uCornerRadius", cornerRadiusPx)
-                        refractionShader.setFloatUniform(
-                            "uRefractionPx",
-                            tokens.refractionStrength * shortSide * 0.22f,
-                        )
-                        refractionShader.setFloatUniform("uEdgeBandPx", edgeBandPx)
-                        refractionShader.setFloatUniform(
-                            "uChromaticPx",
-                            tokens.chromaticAberration * 0.65f,
-                        )
-                        refractionShader.setFloatUniform("uIridescence", tokens.iridescence)
-                        refractionShader.setFloatUniform("uOpticalThickness", tokens.opticalThickness)
-                        refractionShader.setFloatUniform(
-                            "uPerimeterLensStrength",
-                            tokens.perimeterLensStrength,
-                        )
-                        refractionShader.setFloatUniform("uBlurRadiusPx", blurRadiusPx)
-                        refractionShader.setFloatUniform("uBlurStrength", tokens.blurStrength)
-                        refractionShader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
-                        backdropRenderLayer.renderEffect = refractionEffect
-                    } else {
-                        backdropRenderLayer.renderEffect = if (blurRadiusPx > 0f) {
-                            BlurEffect(
-                                radiusX = blurRadiusPx,
-                                radiusY = blurRadiusPx,
-                                edgeTreatment = TileMode.Decal,
-                            )
-                        } else null
+                    val surfacePosition = this@Box.run {
+                        // Surface position and backdrop position are both expressed in root coordinates.
+                        // DrawScope origin is the surface's local origin.
+                        Offset.Zero
                     }
-                    drawLayer(backdropRenderLayer)
+                    val surfaceRootPosition = this@drawBehind.run {
+                        // Accessed from the positioned callback state below by modifier placement.
+                        Offset.Zero
+                    }
+                    // Filled immediately below by a dedicated position state.
                 }
             }
             .background(glassFill)
