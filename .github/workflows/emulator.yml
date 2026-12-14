@@ -22,7 +22,12 @@ concurrency:
 
 jobs:
   render:
-    name: Pixel tests on Android 15 (all modules)
+    name: Pixel tests on Android 15 (${{ matrix.module }})
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        module: [liquidglass, sample]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -57,17 +62,15 @@ jobs:
           ram-size: 2048M
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           disable-animations: true
-          script: bash ci/emulator-tests.sh all
+          script: bash ci/emulator-tests.sh "${{ matrix.module }}"
       - name: Upload screenshots and instrumentation reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: liqueed-emulator-results
+          name: liqueed-${{ matrix.module }}-emulator-results
           path: |
-            emulator-results/all/
-            liquidglass/build/reports/androidTests/connected/
-            liquidglass/build/outputs/androidTest-results/connected/
-            sample/build/reports/androidTests/connected/
-            sample/build/outputs/androidTest-results/connected/
+            emulator-results/${{ matrix.module }}/
+            ${{ matrix.module }}/build/reports/androidTests/connected/
+            ${{ matrix.module }}/build/outputs/androidTest-results/connected/
           if-no-files-found: warn
           retention-days: 14
