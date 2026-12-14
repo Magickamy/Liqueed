@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Offline smoke tests for the emulator runner using mocked adb and Gradle.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin"
+
+cat > "$tmp/bin/adb" <<'MOCK'
+#!/usr/bin/env bash
+set -u
+if [[ "$1" == -s ]]; then shift 2; fi
+cmd="$1"; shift
+echo "$cmd $*" >> "$MOCK_CALL_LOG"
+case "$cmd" in
+  get-state)
+    state="$(cat "$MOCK_STATE")"
+    if [[ "$state" != device ]]; then echo "$state"; exit 1; fi
+    echo device
+    ;;
+  shell)
+    sub="$1"; shift
+    case "$sub" in
+      getprop)
+        if [[ "$MOCK_MODE" == noboot ]]; then echo; else echo 1; fi
+        ;;
+      pm) echo package:/system/framework/framework-res.apk ;;
+      *) exit 0 ;;
+    esac
+    ;;
+  logcat) exit 0 ;;
+  pull)
+    dest="$2"; mkdir -p "$dest"; echo mock > "$dest/mock.png"
+    ;;
+  *) exit 0 ;;
+esac
+MOCK
+
+cat > "$tmp/bin/gradle" <<'MOCK'
+#!/usr/bin/env bash
+case "$MOCK_MODE" in
+  ok) exit 0 ;;
+  testfail) exit 1 ;;
+  dies) echo offline > "$MOCK_STATE"; exit 0 ;;
+  hang) sleep 30 ;;
+  *) exit 99 ;;
+esac
+MOCK
+chmod +x "$tmp/bin/adb" "$tmp/bin/gradle"
+
+case_run() {
+  name="$1"; expected="$2"; mode="$3"; module=liquidglass
+  if (( $# >= 4 )); then module="$4"; fi
+  state="$tmp/$name.state"; calls="$tmp/$name.calls"
+  echo device > "$state"
+  set +e
+  PATH="$tmp/bin:$PATH" MOCK_MODE="$mode" MOCK_STATE="$state" MOCK_CALL_LOG="$calls" \
+    ANDROID_SERIAL=emulator-5554 ADB_TIMEOUT=2 BOOT_TIMEOUT=3 TEST_TIMEOUT=2 POLL_SECONDS=1 \
+    OUT_DIR="$tmp/$name-out" bash "$root/ci/emulator-tests.sh" "$module"
+  got=$?
+  set -e
+  if [[ "$got" != "$expected" ]]; then echo "$name: expected $expected, got $got" >&2; exit 1; fi
+  echo "PASS $name (exit=$got)"
+}
+
+case_run ok 0 ok
+case_run sample 0 ok sample
+case_run testfail 1 testfail
+case_run dies 70 dies
+case_run hang 124 hang
+case_run noboot 70 noboot
+if grep -Eq '^(logcat|pull) ' "$tmp/dies.calls"; then
+  echo "ADB command issued after device disconnect" >&2
+  exit 1
+fi
+echo "All offline emulator runner tests passed."
