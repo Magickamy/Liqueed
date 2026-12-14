@@ -52,8 +52,9 @@ The visual reference is the supplied Pinterest screen recording (10.6 seconds): 
 - [ ] GPU profiling and benchmark baseline
 - [ ] Accurate README/API documentation of capture limitations
 
-### 0.4 — Optical refraction engine
-- [ ] AGSL / RuntimeShader renderer for per-pixel background displacement
+### 0.4 — Optical refraction engine (in progress)
+- [x] First AGSL / RuntimeShader pass for rounded-rectangle edge displacement on Android 13+
+- [ ] Shape-aware AGSL / RuntimeShader renderer for per-pixel background displacement
 - [ ] Shape-aware normal approximation and edge curvature controls
 - [ ] Thickness/depth model with center-to-edge optical transition
 - [ ] Chromatic aberration limited to curved/high-curvature edge regions
@@ -89,8 +90,10 @@ A milestone is not complete because the project compiles or because a surface lo
 
 ## Current implementation status and guardrails
 
-- The 0.2 renderer is layered translucent gradients, tint, edge highlights and shadows. It is not physical refraction.
-- The attempted 0.3.0 backdrop patch currently fails Kotlin compilation. Its backdrop API and blur implementation are not accepted as working until corrected and CI passes.
+- The 0.2 renderer is layered translucent gradients, tint, edge highlights and shadows; it is not physical refraction.
+- The 0.3.2 backdrop capture/blur implementation compiles and passes CI, but still requires device validation and edge-case tests before milestone 0.3 can be marked complete.
+- The first 0.4 alpha shader displaces backdrop samples near an approximated rounded-rectangle edge band on API 33+. It is not yet Shape-aware and does not implement chromatic aberration, iridescence, or a physically accurate thickness model.
+- API 31–32 retain native blur; API 26–30 retain the translucent fallback.
 - Do not describe blur as refraction. Blur softens; refraction spatially displaces the background.
 - Do not claim physical thickness, chromatic aberration, iridescence, or dynamic lighting until each is actually implemented and verified.
 - Keep the sample app useful as a visual test bench, not just a component showcase.
