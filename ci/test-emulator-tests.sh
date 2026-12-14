@@ -14,6 +14,11 @@ cmd="$1"; shift
 echo "$cmd $*" >> "$MOCK_CALL_LOG"
 case "$cmd" in
   get-state)
+    if [[ "$MOCK_MODE" == transient && ! -f "$MOCK_TRANSIENT_DONE" ]]; then
+      touch "$MOCK_TRANSIENT_DONE"
+      echo offline
+      exit 1
+    fi
     state="$(cat "$MOCK_STATE")"
     if [[ "$state" != device ]]; then echo "$state"; exit 1; fi
     echo device
@@ -52,11 +57,12 @@ chmod +x "$tmp/bin/adb" "$tmp/bin/gradle"
 case_run() {
   name="$1"; expected="$2"; mode="$3"; module=liquidglass
   if (( $# >= 4 )); then module="$4"; fi
-  state="$tmp/$name.state"; calls="$tmp/$name.calls"; gradle_args="$tmp/$name.gradle-args"
+  state="$tmp/$name.state"; calls="$tmp/$name.calls"; gradle_args="$tmp/$name.gradle-args"; transient="$tmp/$name.transient"
   echo device > "$state"
   set +e
-  PATH="$tmp/bin:$PATH" MOCK_MODE="$mode" MOCK_STATE="$state" MOCK_CALL_LOG="$calls" MOCK_GRADLE_CALL_LOG="$gradle_args" \
-    ANDROID_SERIAL=emulator-5554 ADB_TIMEOUT=2 BOOT_TIMEOUT=3 TEST_TIMEOUT=2 POLL_SECONDS=1 \
+  PATH="$tmp/bin:$PATH" MOCK_MODE="$mode" MOCK_STATE="$state" MOCK_CALL_LOG="$calls" MOCK_GRADLE_CALL_LOG="$gradle_args" MOCK_TRANSIENT_DONE="$transient" \
+    ANDROID_SERIAL=emulator-5554 ADB_TIMEOUT=2 ADB_RETRY_ATTEMPTS=2 ADB_RETRY_DELAY=1 \
+    BOOT_TIMEOUT=3 TEST_TIMEOUT=2 DISCONNECT_GRACE_SECONDS=4 POST_TEST_RECONNECT_TIMEOUT=4 POLL_SECONDS=1 \
     OUT_DIR="$tmp/$name-out" bash "$root/ci/emulator-tests.sh" "$module"
   got=$?
   set -e
@@ -66,6 +72,11 @@ case_run() {
 
 case_run ok 0 ok
 case_run sample 0 ok sample
+case_run transient 0 transient
+if ! grep -Fxq 'start-server ' "$tmp/transient.calls"; then
+  echo "transient: expected adb server recovery attempt" >&2
+  exit 1
+fi
 case_run all 0 ok all
 if ! grep -Fxq ':liquidglass:connectedDebugAndroidTest' "$tmp/all.gradle-args" || \
    ! grep -Fxq ':sample:connectedDebugAndroidTest' "$tmp/all.gradle-args"; then
