@@ -104,9 +104,10 @@ private fun DeviceTestScreen() {
             "Blur" -> 2f
             "Shift" -> 3f
             "Lens" -> 4f
-            "Effect" -> 5f
+            "Shader" -> 5f
             "Brush" -> 6f
             "Solid" -> 7f
+            "FX" -> 8f
             else -> 0f
         },
     )
@@ -201,7 +202,7 @@ private fun DeviceTestScreen() {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 listOf(
                     listOf("Material", "Raw", "Blur", "Shift"),
-                    listOf("Lens", "Solid", "Brush", "Effect"),
+                    listOf("Lens", "Solid", "Brush", "Shader", "FX"),
                 ).forEach { modes ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         modes.forEach { mode ->
@@ -230,7 +231,8 @@ private fun DeviceTestScreen() {
                     "Lens" -> "Lens coordinate mapping only — no lighting or tint"
                     "Solid" -> "Solid magenta via Compose draw — tests state and drawing"
                     "Brush" -> "Standalone AGSL ShaderBrush — bypasses backdrop and RenderEffect"
-                    "Effect" -> "RuntimeShader RenderEffect — original pipeline probe"
+                    "Shader" -> "Production optical RuntimeShader probe through RenderEffect"
+                    "FX" -> "Synthetic cyan layer -> simple AGSL RenderEffect; magenta means applied"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
@@ -325,7 +327,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha07 · Optical engine test",
+                "Liqueed · 0.5.0-alpha08 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
