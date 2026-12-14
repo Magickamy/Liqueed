@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Run one instrumentation-test module on the already booted emulator.
+# Run one or both instrumentation-test modules on the already booted emulator.
 # Exit 70 means emulator/ADB infrastructure failure; other nonzero codes are Gradle failures.
 set -uo pipefail
 
-if (( $# < 1 )); then echo "usage: emulator-tests.sh <liquidglass|sample>" >&2; exit 64; fi
+if (( $# < 1 )); then echo "usage: emulator-tests.sh <liquidglass|sample|all>" >&2; exit 64; fi
 module="$1"
 case "$module" in
   liquidglass)
