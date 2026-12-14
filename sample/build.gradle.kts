@@ -11,8 +11,8 @@ android {
         applicationId = "com.kamyab.liquidglasssample"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.5.0-alpha03"
+        versionCode = 5
+        versionName = "0.5.0-alpha04"
     }
     buildFeatures { compose = true }
     compileOptions {
