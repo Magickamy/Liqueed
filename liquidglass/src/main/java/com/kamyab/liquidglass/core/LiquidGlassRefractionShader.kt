@@ -1,12 +1,11 @@
 package com.kamyab.liquidglass.core
 
 /**
- * Rounded-capsule liquid-volume shader.
+ * Rounded-capsule liquid-volume shader with a dedicated radial end-cap lens field.
  *
- * The surface is treated as a shallow convex dome rather than a flat pane. Backdrop samples
- * are compressed toward the optical center and bent inward near the contact edge. Fresnel-like
- * edge response, a subtle contact line and broad studio reflections suggest a water-like
- * transparent volume. Foreground Compose content is rendered after this material pass.
+ * The straight body receives a shallow dome profile. Each rounded capsule end has its own
+ * local optical center and radially magnifies/warps the backdrop like a convex lens. The
+ * foreground Compose content is rendered after this material pass and stays sharp.
  */
 internal object LiquidGlassRefractionShader {
     val Source = """
@@ -19,6 +18,7 @@ internal object LiquidGlassRefractionShader {
         uniform float uChromaticPx;
         uniform float uIridescence;
         uniform float uOpticalThickness;
+        uniform float uCornerLensStrength;
         uniform float2 uLightDirection;
 
         float roundedRectDistance(float2 point, float2 halfSize, float radius) {
@@ -51,7 +51,7 @@ internal object LiquidGlassRefractionShader {
             float insideDepth = max(-distanceToEdge, 0.0);
             float depthRatio = clamp(insideDepth / max(radius, 1.0), 0.0, 1.0);
 
-            // Convex cap profile: zero height at the contact edge, full volume at the crown.
+            // General convex crown mapping for the long body.
             float domeHeight = sqrt(max(1.0 - pow(1.0 - depthRatio, 2.0), 0.0));
             float domeSlope = (1.0 - depthRatio) / max(domeHeight, 0.16);
             float2 edgeNormal = roundedRectNormal(localPoint, halfSize, radius);
@@ -59,21 +59,62 @@ internal object LiquidGlassRefractionShader {
             float contactFalloff = exp(-insideDepth / max(edgeBand * 0.50, 1.0));
             float midVolume = sin(clamp(depthRatio, 0.0, 1.0) * 3.14159265);
 
-            // A shallow lens compression magnifies recognizable detail behind the capsule.
             float lensCompression = 1.0 - 0.075 * domeHeight * uOpticalThickness;
-            float2 samplePoint = center + localPoint * lensCompression;
+            float2 bodySamplePoint = center + localPoint * lensCompression;
 
-            // Surface-normal displacement grows toward the contact edge.
             float edgeSlope = clamp(domeSlope / 3.8, 0.0, 1.0);
             float inwardBend = uRefractionPx * contactFalloff *
                 (0.22 + 0.78 * edgeSlope) * uOpticalThickness;
-            samplePoint -= edgeNormal * inwardBend;
+            bodySamplePoint -= edgeNormal * inwardBend;
 
-            // Dispersion is deliberately sub-pixel and confined to the curved contact edge.
-            float cornerCurvature = 1.0 - smoothstep(
-                0.12,
-                0.96,
-                abs(abs(localPoint.x) - abs(localPoint.y)) / max(radius, 1.0)
+            // Dedicated convex-lens field for the rounded ends of a horizontal capsule.
+            // Each end has a local center at the beginning of its semicircular cap.
+            float capAxisX = max(halfSize.x - radius, 0.0);
+            float localCapCenterX = clamp(localPoint.x, -capAxisX, capAxisX);
+            float2 capCenter = float2(localCapCenterX, 0.0);
+            float2 capVector = localPoint - capCenter;
+            float capDistance = length(capVector);
+            float capRadiusRatio = clamp(capDistance / max(radius, 1.0), 0.0, 1.0);
+
+            // For a circular surface, the entire surface is its rounded end.
+            float circularSurface = 1.0 - smoothstep(
+                0.10,
+                0.30,
+                capAxisX / max(radius, 1.0)
+            );
+            float endCapRegion = smoothstep(
+                capAxisX - radius * 0.10,
+                capAxisX + radius * 0.15,
+                abs(localPoint.x)
+            );
+            endCapRegion = max(endCapRegion, circularSurface);
+
+            // Mapping output coordinates toward the cap center enlarges background detail.
+            // The profile peaks toward the curved contact edge, not at the capsule's middle.
+            float capLensProfile = pow(capRadiusRatio, 1.65) * endCapRegion;
+            float capMagnification = 1.0 -
+                (0.26 * uCornerLensStrength * capLensProfile);
+            float2 capSamplePoint = capCenter + capVector * capMagnification;
+
+            float capEdgeProfile = smoothstep(0.34, 0.98, capRadiusRatio) * endCapRegion;
+            float capRadialBend = uRefractionPx *
+                (0.42 * uCornerLensStrength) *
+                capEdgeProfile *
+                uOpticalThickness;
+            float2 capDirection = capVector / max(capDistance, 1.0);
+            capSamplePoint -= capDirection * capRadialBend;
+
+            // Blend smoothly from the central crown into the two radial end-cap lenses.
+            float2 samplePoint = mix(bodySamplePoint, capSamplePoint, endCapRegion);
+
+            // Dispersion remains subtle and is concentrated at highly curved contact zones.
+            float cornerCurvature = max(
+                endCapRegion,
+                1.0 - smoothstep(
+                    0.12,
+                    0.96,
+                    abs(abs(localPoint.x) - abs(localPoint.y)) / max(radius, 1.0)
+                )
             );
             float fringe = uChromaticPx * contactFalloff * cornerCurvature;
             half4 baseSample = background.eval(samplePoint);
@@ -81,15 +122,19 @@ internal object LiquidGlassRefractionShader {
             half4 blueSample = background.eval(samplePoint - edgeNormal * fringe);
             float3 color = float3(redSample.r, baseSample.g, blueSample.b);
 
-            // Fresnel-like response: strongest when the convex surface turns away at its rim.
+            // Fresnel-like contact response and local cap rim.
             float normalZ = inversesqrt(1.0 + pow(domeSlope * 0.36, 2.0));
             float fresnel = pow(clamp(1.0 - normalZ, 0.0, 1.0), 2.2);
             float contactLine = exp(-pow(
                 insideDepth / max(edgeBand * 0.055, 1.0),
                 2.0
             ));
+            float capContact = exp(-pow(
+                (1.0 - capRadiusRatio) / 0.055,
+                2.0
+            )) * endCapRegion;
 
-            // Soft environmental colors echo cool blue end reflections and a warm central body.
+            // Blue end reflections and restrained pink environmental reflection in the body.
             float normalizedX = localPoint.x / max(halfSize.x, 1.0);
             float pinkReflection = exp(-pow(normalizedX / 0.48, 2.0));
             float blueEnds = smoothstep(0.20, 0.92, abs(normalizedX));
@@ -108,7 +153,7 @@ internal object LiquidGlassRefractionShader {
                 uIridescence * uOpticalThickness;
             color = mix(color, color * 0.78 + environmentTint * 0.22, bodyReflection);
 
-            // Broad studio reflection on the upper crown; never a uniform neon outline.
+            // Broad studio reflection on the upper crown; highlights do not form a neon border.
             float2 normalizedPoint = localPoint / max(halfSize, float2(1.0));
             float upperStreak = exp(-pow((normalizedPoint.y + 0.78) / 0.075, 2.0)) *
                 (1.0 - smoothstep(0.30, 0.92, abs(normalizedPoint.x)));
@@ -130,7 +175,9 @@ internal object LiquidGlassRefractionShader {
             color += float3(0.055, 0.12, 0.20) *
                 contactLine * (0.10 + 0.16 * uOpticalThickness);
             color += float3(0.55, 0.78, 0.98) *
-                fresnel * contactFalloff * 0.11 * uOpticalThickness;
+                (fresnel * contactFalloff * 0.11 +
+                 capContact * uCornerLensStrength * 0.12) *
+                uOpticalThickness;
 
             return half4(clamp(color, 0.0, 1.0), baseSample.a);
         }
