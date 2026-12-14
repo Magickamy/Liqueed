@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0-alpha03 — Shape-aware optical material prototype
+
+- Reworked the shared AGSL material around a per-surface perimeter distance/normal field.
+- Pass each Compose `Outline.Rounded` corner radius independently to the shader.
+- Added radial magnification in rounded corners and a normalized 9-tap shader-space blur kernel.
+- Kept refraction, blur, tint and reflective response as independent material stages.
+- Added a high-contrast sky/grass grid backdrop and rounded rectangular weather panel to the device test bench.
+- Unified all component defaults around the same clear material preset.
+
 ## 0.3.0-alpha01 — Host-owned backdrop prototype
 
 - Added `LiquidGlassBackdrop` to capture a host-supplied Compose background in a reusable graphics layer.
