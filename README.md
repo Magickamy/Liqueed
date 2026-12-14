@@ -1,13 +1,13 @@
 # Liqueed
 
-A reusable Liquid Glass-inspired component library for Android, built with Kotlin and Jetpack Compose.
+A reusable liquid-glass material and component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Renderer status (0.4.0-alpha01):** `LiquidGlassBackdrop` records the background content explicitly supplied by the host app. `LiquidGlassSurface` applies an AGSL rounded-edge displacement pass on Android 13 (API 33) and later, with optional blur composed before refraction. Android 12 (API 31–32) keeps native blur; Android 8–11 keep the translucent gradient/edge-highlight fallback. The provider does not capture the whole app window or unrelated sibling content. The first shader pass approximates the surface as a rounded rectangle; arbitrary Shape-aware optics, chromatic aberration and iridescence are not implemented yet.
+> **Renderer status (0.5.0-alpha01):** On Android 13+ the shared AGSL path approximates a convex, rounded-capsule liquid volume. It compresses backdrop samples toward the optical center, bends them toward the capsule interior near the contact edge, and adds restrained edge dispersion, a contact rim and localized reflections. Foreground Compose content is drawn after the material and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
 
 ## Modules
 
-- `:liquidglass` — reusable Compose UI library.
-- `:sample` — interactive showcase app.
+- `:liquidglass` — reusable Compose material and UI components.
+- `:sample` — interactive on-device optical test bench.
 
 ## Requirements
 
@@ -50,7 +50,7 @@ Wrap a host-owned background and the glass content in `LiquidGlassBackdrop`:
 LiquidGlassBackdrop(
     modifier = Modifier.fillMaxSize(),
     background = {
-        AppBackground() // Gradients, images and Compose content are supported.
+        AppBackground()
     },
 ) {
     LiquidGlassCard(
@@ -62,9 +62,15 @@ LiquidGlassBackdrop(
 }
 ```
 
-`LiquidGlassSurface` and the higher-level components automatically use the nearest backdrop provider. The normalized `blurStrength` token maps to a maximum blur radius of 24.dp on API 31+. Without a provider, or on API 26–30, components use the existing translucent fallback.
+`LiquidGlassSurface` and higher-level components use the nearest backdrop provider. The provider captures only its explicit `background` slot. It does not sample arbitrary content outside that slot, sibling composables, Android Views or the host window.
 
-The provider captures only its `background` slot. It does not sample arbitrary content outside that slot or the host window. On API 33+, `refractionStrength` controls the first GPU displacement pass near a rounded-rectangle edge band. This is an initial optical approximation, not a complete physical glass model; arbitrary Shape-aware normals, chromatic aberration and iridescence remain future work.
+## Optical model and limitations
+
+- API 33+: AGSL/RuntimeShader approximates a rounded capsule as a shallow convex liquid volume, with center magnification, inward contact-edge displacement, limited chromatic separation and localized reflections.
+- API 31–32: native blur fallback.
+- API 26–30: translucent tint and edge fallback.
+
+The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Shape-aware arbitrary paths, measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample app is the visual test bench for comparing those effects on device.
 
 ## Components
 
@@ -78,18 +84,13 @@ The provider captures only its `background` slot. It does not sample arbitrary c
 - `LiquidGlassDialog`
 - `LiquidGlassNavigationBar`
 
-## Presets
+## Material parameters
 
-- `LiquidGlassPresets.Clear`
-- `LiquidGlassPresets.Frosted`
-- `LiquidGlassPresets.Aurora`
-- `LiquidGlassPresets.Smoke`
-
-All components accept a `LiquidGlassTokens` instance so an app can define its own tint, highlight, border, shadow, opacity and motion language.
+`LiquidGlassTokens` exposes normalized `blurStrength`, `refractionStrength`, `chromaticAberration`, `iridescence`, `opticalThickness`, `surfaceAlpha`, plus tint, highlight, edge, radius and elevation. Values are shared across components; the renderer does not implement one-off effects per component.
 
 ## CI
 
-GitHub Actions builds the sample and library and runs JVM unit tests on pushes and pull requests.
+GitHub Actions builds the sample and library and runs JVM unit tests on pushes and pull requests. The device test workflow publishes a debug APK artifact.
 
 ## Roadmap
 
