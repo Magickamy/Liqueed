@@ -95,6 +95,11 @@ internal object LiquidGlassRefractionShader {
         }
 
         half4 main(float2 fragCoord) {
+            // Keep the production-shader probe ahead of all optical calculations.
+            if (uDebugMode > 4.5 && uDebugMode < 5.5) {
+                return half4(1.0, 0.0, 1.0, 1.0);
+            }
+
             float2 halfSize = uSurfaceSize * 0.5;
             float2 surfaceCenter = uSurfaceOrigin + halfSize;
             float2 localPoint = fragCoord - surfaceCenter;
@@ -144,13 +149,6 @@ internal object LiquidGlassRefractionShader {
             sampleLocal = mix(sampleLocal, radialCornerSample, cornerMask * 0.82);
 
             float2 samplePoint = surfaceCenter + sampleLocal;
-
-            // Probe bypasses backdrop sampling and optical math completely.
-            // If this saturated output is not visible inside a glass surface, the
-            // RuntimeShader RenderEffect is not reaching the displayed layer.
-            if (uDebugMode > 4.5 && uDebugMode < 5.5) {
-                return half4(1.0, 0.0, 1.0, 1.0);
-            }
 
             // Diagnostic modes isolate the backdrop bridge from the optical math:
             // 1 = raw source, 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
