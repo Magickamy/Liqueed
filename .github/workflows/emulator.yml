@@ -65,9 +65,9 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          target: google_apis
+          target: default
           profile: pixel_6
-          ram-size: 4096M
+          ram-size: 2048M
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -wipe-data
           disable-animations: true
           script: bash ci/emulator-tests.sh "${{ matrix.module }}"
