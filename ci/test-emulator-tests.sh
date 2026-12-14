@@ -45,7 +45,7 @@ cat > "$tmp/bin/gradle" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$MOCK_GRADLE_CALL_LOG"
 case "$MOCK_MODE" in
-  ok) exit 0 ;;
+  ok|transient) exit 0 ;;
   testfail) exit 1 ;;
   dies) echo offline > "$MOCK_STATE"; exit 0 ;;
   hang) sleep 30 ;;
