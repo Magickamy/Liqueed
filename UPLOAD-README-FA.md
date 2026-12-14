@@ -1,32 +1,20 @@
-# راهنمای اعمال به‌روزرسانی Liqueed 0.2.0
+# Liqueed 0.2.1 — CI SHA-256 fix
 
-این فایل ZIP فقط شامل فایل‌های جدید و فایل‌هایی است که باید جایگزین شوند؛ کل پروژه نیست.
+این بسته فقط فایل workflow را اصلاح می‌کند؛ فایل‌های Kotlin یا تنظیمات ماژول‌ها تغییر نکرده‌اند.
 
-## روش اعمال
+## فایل جایگزین
 
-1. ZIP را از حالت فشرده خارج کن.
-2. وارد پوشه `Liqueed-v0.2-update` شو.
-3. محتویات داخل آن را در ریشهٔ مخزن `Magickamy/Liqueed` بارگذاری کن.
-4. اگر GitHub پرسید فایل‌های هم‌نام جایگزین شوند، گزینهٔ جایگزینی را انتخاب کن.
-5. پوشه‌ها باید دقیقاً در ریشهٔ مخزن قرار بگیرند؛ نباید یک پوشهٔ اضافی به نام `Liqueed-v0.2-update` داخل مخزن ساخته شود.
-6. همهٔ تغییرات را با پیام زیر Commit کن:
+فایل داخل بسته را دقیقاً در این مسیر از مخزن جایگزین کنید:
 
-`feat: improve glass renderer and add Android CI`
+`.github/workflows/android.yml`
 
-## فایل‌های جایگزین‌شونده
+تغییر اصلی: ارتقای `actions/checkout` از نسخهٔ 4 به نسخهٔ 7. نسخهٔ جدید تشخیص قالب SHA-256 مخزن و مقداردهی درست Git را پشتیبانی می‌کند.
 
-- `README.md`
-- `CHANGELOG.md`
-- `gradle.properties`
-- `liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassSurface.kt`
-- `liquidglass/src/main/java/com/kamyab/liquidglass/theme/LiquidGlassTokens.kt`
-- `liquidglass/src/main/java/com/kamyab/liquidglass/components/LiquidGlassButton.kt`
-- `sample/src/main/java/com/kamyab/liquidglasssample/MainActivity.kt`
+## بارگذاری در GitHub
 
-## فایل جدید
+1. فایل ZIP را استخراج کنید.
+2. فایل `.github/workflows/android.yml` را در همان مسیر مخزن قرار دهید و فایل قبلی را جایگزین کنید.
+3. تغییر را با پیام `ci: support SHA-256 repository checkout` ثبت کنید.
+4. پس از Push، از زبانهٔ Actions اجرای تازهٔ Android CI را بررسی کنید.
 
-- `.github/workflows/android.yml`
-
-پس از Commit، به تب **Actions** مخزن برو. اجرای workflow با نام **Android CI** باید شروع شود. موفقیت Build و تست‌ها را فقط پس از سبز شدن این اجرا تأیید می‌کنیم.
-
-این نسخه هنوز موتور انکسار واقعی یا Backdrop Blur سراسری ندارد؛ این به‌روزرسانی روی پایداری رندر فعلی، رفتار دکمه، نمونهٔ نمایشی و CI تمرکز دارد.
+نکته: در ویندوز نمایش پوشه‌های مخفی را فعال کنید تا پوشهٔ `.github` را ببینید.
