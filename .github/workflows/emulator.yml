@@ -21,22 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  runner-smoke:
-    name: Validate emulator test runner
-    runs-on: ubuntu-latest
-    steps:
-      - name: Configure Git object format
-        run: git config --global init.defaultObjectFormat sha256
-      - uses: actions/checkout@v4
-      - name: Check shell syntax
-        run: |
-          bash -n ci/emulator-tests.sh
-          bash -n ci/test-emulator-tests.sh
-      - name: Exercise ADB failure and timeout handling without a device
-        run: bash ci/test-emulator-tests.sh
-
   render:
-    needs: runner-smoke
     name: Pixel tests on Android 15 (all modules)
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -44,6 +29,11 @@ jobs:
       - name: Configure Git object format
         run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
+      - name: Validate emulator test runner
+        run: |
+          bash -n ci/emulator-tests.sh
+          bash -n ci/test-emulator-tests.sh
+          bash ci/test-emulator-tests.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
