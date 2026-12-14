@@ -14,7 +14,7 @@ import com.kamyab.liquidglass.theme.LiquidGlassTokens
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Frosted,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
     content: @Composable BoxScope.() -> Unit,
 ) {
     LiquidGlassSurface(modifier, RoundedCornerShape(tokens.radius), tokens) {
