@@ -24,7 +24,7 @@ fun LiquidGlassSwitch(
     modifier: Modifier = Modifier,
     label: String? = null,
     enabled: Boolean = true,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Frosted,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
 ) {
     LiquidGlassSurface(modifier, RoundedCornerShape(28.dp), tokens) {
         Row(
