@@ -181,6 +181,48 @@ fun LiquidGlassSurface(
                     return@drawBehind
                 }
 
+                if (tokens.opticalDebugMode > 8.5f && tokens.opticalDebugMode < 9.5f) {
+                    // Run the production optical RuntimeShader on the same synthetic cyan
+                    // layer used by FX. This bypasses host backdrop capture and coordinate
+                    // offsets, while retaining the complete production shader source.
+                    val probeSize = IntSize(
+                        width = size.width.roundToInt().coerceAtLeast(1),
+                        height = size.height.roundToInt().coerceAtLeast(1),
+                    )
+                    backdropRenderLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = probeSize,
+                    ) {
+                        drawRect(Color.Cyan)
+                    }
+                    refractionShader?.let { shader ->
+                        shader.setFloatUniform("uBackdropSize", size.width, size.height)
+                        shader.setFloatUniform("uSurfaceOrigin", 0f, 0f)
+                        shader.setFloatUniform("uSurfaceSize", size.width, size.height)
+                        shader.setFloatUniform(
+                            "uCornerRadii",
+                            size.minDimension * 0.35f,
+                            size.minDimension * 0.35f,
+                            size.minDimension * 0.35f,
+                            size.minDimension * 0.35f,
+                        )
+                        shader.setFloatUniform("uRefractionPx", 0f)
+                        shader.setFloatUniform("uEdgeBandPx", maxOf(size.minDimension * 0.36f, 12f))
+                        shader.setFloatUniform("uChromaticPx", 0f)
+                        shader.setFloatUniform("uIridescence", 0f)
+                        shader.setFloatUniform("uOpticalThickness", 1f)
+                        shader.setFloatUniform("uPerimeterLensStrength", 1f)
+                        shader.setFloatUniform("uBlurRadiusPx", 0f)
+                        shader.setFloatUniform("uDebugMode", 5f)
+                        shader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
+                    }
+                    backdropRenderLayer.topLeft = IntOffset.Zero
+                    backdropRenderLayer.renderEffect = refractionEffect
+                    drawLayer(backdropRenderLayer)
+                    return@drawBehind
+                }
+
                 val sourceLayer = backdrop?.layer
                 if (
                     sourceLayer != null &&
