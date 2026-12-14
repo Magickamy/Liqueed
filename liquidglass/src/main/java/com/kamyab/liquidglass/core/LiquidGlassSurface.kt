@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -63,6 +64,22 @@ fun LiquidGlassSurface(
         if (refractionShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             createRefractionEffect(refractionShader)
         } else null
+    }
+
+    // Independent RuntimeShader brush probe: no backdrop child, no RenderEffect.
+    val directProbeShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(
+                """
+                half4 main(float2 fragCoord) {
+                    return half4(1.0, 0.0, 1.0, 1.0);
+                }
+                """.trimIndent(),
+            )
+        } else null
+    }
+    val directProbeBrush = remember(directProbeShader) {
+        directProbeShader?.let(::ShaderBrush)
     }
 
     val tintAlpha = (tokens.surfaceAlpha * 0.42f).coerceIn(0f, 0.20f)
@@ -107,6 +124,22 @@ fun LiquidGlassSurface(
             )
             .clip(shape)
             .drawBehind {
+                // Diagnostics that deliberately bypass backdrop capture and RenderEffect.
+                // Solid tests Compose draw/state propagation; Brush tests AGSL RuntimeShader.
+                if (tokens.opticalDebugMode > 6.5f) {
+                    drawRect(Color.Magenta)
+                    return@drawBehind
+                }
+                if (tokens.opticalDebugMode > 5.5f) {
+                    val brush = directProbeBrush
+                    if (brush != null) {
+                        drawRect(brush = brush)
+                    } else {
+                        drawRect(Color.Red)
+                    }
+                    return@drawBehind
+                }
+
                 val sourceLayer = backdrop?.layer
                 if (
                     sourceLayer != null &&
