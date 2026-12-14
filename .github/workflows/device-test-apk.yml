@@ -1,0 +1,40 @@
+name: Build Device Test APK
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "sample/**"
+      - "liquidglass/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/workflows/device-test-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-apk:
+    name: Assemble installable test app
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        run: ./gradlew :sample:assembleDebug
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: liqueed-device-test-apk
+          path: sample/build/outputs/apk/debug/sample-debug.apk
+          if-no-files-found: error
+          retention-days: 14
