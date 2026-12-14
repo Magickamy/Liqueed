@@ -11,6 +11,7 @@ package com.kamyab.liquidglass.core
 internal object LiquidGlassRefractionShader {
     val Source = """
         uniform shader background;
+        uniform float2 uBackdropSize;
 
         uniform float2 uSurfaceOrigin;
         uniform float2 uSurfaceSize;
@@ -24,6 +25,19 @@ internal object LiquidGlassRefractionShader {
         uniform float uBlurRadiusPx;
         uniform float uDebugMode;
         uniform float2 uLightDirection;
+
+        // RuntimeShader coordinates are local to the recorded backdrop layer.
+        // Clamp to its pixel-center bounds, not to the glass surface bounds: rays may
+        // legitimately sample outside the glass silhouette while remaining in the backdrop.
+        float2 clampBackdropCoord(float2 point) {
+            float2 minCoord = float2(0.5);
+            float2 maxCoord = max(uBackdropSize - float2(0.5), minCoord);
+            return clamp(point, minCoord, maxCoord);
+        }
+
+        half4 sampleBackdrop(float2 point) {
+            return background.eval(clampBackdropCoord(point));
+        }
 
         float radiusForPoint(float2 p) {
             if (p.x < 0.0) {
@@ -56,7 +70,7 @@ internal object LiquidGlassRefractionShader {
 
         half4 sampleBlurredBackdrop(float2 point) {
             float radius = max(uBlurRadiusPx, 0.0);
-            half4 centerSample = background.eval(point);
+            half4 centerSample = sampleBackdrop(point);
             if (radius < 0.45) {
                 return centerSample;
             }
@@ -69,14 +83,14 @@ internal object LiquidGlassRefractionShader {
 
             // Normalized 9-tap Gaussian-like kernel. Blur radius is independent of refraction strength.
             half4 blurred = centerSample * 0.28;
-            blurred += background.eval(point + axisX) * 0.10;
-            blurred += background.eval(point - axisX) * 0.10;
-            blurred += background.eval(point + axisY) * 0.10;
-            blurred += background.eval(point - axisY) * 0.10;
-            blurred += background.eval(point + diagonalA) * 0.08;
-            blurred += background.eval(point - diagonalA) * 0.08;
-            blurred += background.eval(point + diagonalB) * 0.08;
-            blurred += background.eval(point - diagonalB) * 0.08;
+            blurred += sampleBackdrop(point + axisX) * 0.10;
+            blurred += sampleBackdrop(point - axisX) * 0.10;
+            blurred += sampleBackdrop(point + axisY) * 0.10;
+            blurred += sampleBackdrop(point - axisY) * 0.10;
+            blurred += sampleBackdrop(point + diagonalA) * 0.08;
+            blurred += sampleBackdrop(point - diagonalA) * 0.08;
+            blurred += sampleBackdrop(point + diagonalB) * 0.08;
+            blurred += sampleBackdrop(point - diagonalB) * 0.08;
             return blurred;
         }
 
@@ -134,16 +148,16 @@ internal object LiquidGlassRefractionShader {
             // Diagnostic modes isolate the backdrop bridge from the optical math:
             // 1 = raw source, 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
             if (uDebugMode > 0.5 && uDebugMode < 1.5) {
-                return background.eval(fragCoord);
+                return sampleBackdrop(fragCoord);
             }
             if (uDebugMode > 1.5 && uDebugMode < 2.5) {
                 return sampleBlurredBackdrop(fragCoord);
             }
             if (uDebugMode > 2.5 && uDebugMode < 3.5) {
-                return background.eval(fragCoord + float2(max(uRefractionPx, 48.0), 0.0));
+                return sampleBackdrop(fragCoord + float2(max(uRefractionPx, 48.0), 0.0));
             }
             if (uDebugMode > 3.5 && uDebugMode < 4.5) {
-                return background.eval(samplePoint);
+                return sampleBackdrop(samplePoint);
             }
 
             half4 baseSample = sampleBlurredBackdrop(samplePoint);
@@ -152,8 +166,8 @@ internal object LiquidGlassRefractionShader {
             float curvedRegion = mix(0.32, 1.0, cornerMask);
             float fringe = uChromaticPx * curvedRegion *
                 exp(-insideDepth / max(edgeBand * 0.22, 1.0));
-            half4 redSample = background.eval(samplePoint + boundaryNormal * fringe);
-            half4 blueSample = background.eval(samplePoint - boundaryNormal * fringe);
+            half4 redSample = sampleBackdrop(samplePoint + boundaryNormal * fringe);
+            half4 blueSample = sampleBackdrop(samplePoint - boundaryNormal * fringe);
             float3 color = float3(
                 mix(baseSample.r, redSample.r, 0.45),
                 baseSample.g,
