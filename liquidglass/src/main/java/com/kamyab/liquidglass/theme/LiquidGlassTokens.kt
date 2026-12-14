@@ -25,7 +25,7 @@ data class LiquidGlassTokens(
     val opticalThickness: Float = 0.86f,
     /** Magnification/deformation along the entire capsule perimeter, normalized 0..1. */
     val perimeterLensStrength: Float = 0.82f,
-    /** Diagnostic pass: 0 material, 1 raw, 2 blur, 3 fixed sample shift, 4 lens displacement. */
+    /** Diagnostic pass: 0 material, 1 raw, 2 blur, 3 fixed sample shift, 4 lens displacement, 5 solid shader probe. */
     val opticalDebugMode: Float = 0f,
 ) {
     init {
@@ -36,7 +36,7 @@ data class LiquidGlassTokens(
         require(iridescence.isFinite() && iridescence in 0f..1f) { "iridescence must be between 0 and 1." }
         require(opticalThickness.isFinite() && opticalThickness in 0f..1f) { "opticalThickness must be between 0 and 1." }
         require(perimeterLensStrength.isFinite() && perimeterLensStrength in 0f..1f) { "perimeterLensStrength must be between 0 and 1." }
-        require(opticalDebugMode.isFinite() && opticalDebugMode in 0f..4f) { "opticalDebugMode must be between 0 and 4." }
+        require(opticalDebugMode.isFinite() && opticalDebugMode in 0f..5f) { "opticalDebugMode must be between 0 and 5." }
         require(radius.value.isFinite() && radius.value >= 0f) { "radius must be finite and non-negative." }
         require(borderWidth.value.isFinite() && borderWidth.value >= 0f) { "borderWidth must be finite and non-negative." }
         require(elevation.value.isFinite() && elevation.value >= 0f) { "elevation must be finite and non-negative." }
