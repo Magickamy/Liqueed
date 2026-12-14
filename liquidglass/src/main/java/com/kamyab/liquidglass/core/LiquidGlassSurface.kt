@@ -225,6 +225,18 @@ fun LiquidGlassSurface(
                     return@drawBehind
                 }
 
+                // Diagnose whether the real backdrop provider reaches this surface.
+                // Red = no CompositionLocal provider; yellow = provider exists but its
+                // recorded GraphicsLayer has no size; green = a non-empty source layer.
+                if (tokens.opticalDebugMode > 9.5f && tokens.opticalDebugMode < 10.5f) {
+                    when {
+                        backdrop == null -> drawRect(Color.Red)
+                        backdrop.layer.size == IntSize.Zero -> drawRect(Color.Yellow)
+                        else -> drawRect(Color.Green)
+                    }
+                    return@drawBehind
+                }
+
                 val sourceLayer = backdrop?.layer
                 if (
                     sourceLayer != null &&
