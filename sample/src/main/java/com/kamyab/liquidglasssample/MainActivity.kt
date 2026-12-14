@@ -108,6 +108,7 @@ private fun DeviceTestScreen() {
             "Brush" -> 6f
             "Solid" -> 7f
             "FX" -> 8f
+            "Core" -> 9f
             else -> 0f
         },
     )
@@ -203,6 +204,7 @@ private fun DeviceTestScreen() {
                 listOf(
                     listOf("Material", "Raw", "Blur", "Shift"),
                     listOf("Lens", "Solid", "Brush", "Shader", "FX"),
+                    listOf("Core"),
                 ).forEach { modes ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         modes.forEach { mode ->
@@ -233,6 +235,7 @@ private fun DeviceTestScreen() {
                     "Brush" -> "Standalone AGSL ShaderBrush — bypasses backdrop and RenderEffect"
                     "Shader" -> "Production optical RuntimeShader probe through RenderEffect"
                     "FX" -> "Synthetic cyan layer -> simple AGSL RenderEffect; magenta means applied"
+                    "Core" -> "Synthetic cyan layer -> production optical shader; isolates production shader from backdrop capture"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
@@ -327,7 +330,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha08 · Optical engine test",
+                "Liqueed · 0.5.0-alpha09 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
