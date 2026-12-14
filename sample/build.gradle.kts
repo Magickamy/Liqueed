@@ -7,9 +7,18 @@ plugins {
 android {
     namespace = "com.kamyab.liquidglasssample"
     compileSdk = 35
-    defaultConfig { applicationId = "com.kamyab.liquidglasssample"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.3.0-alpha01" }
+    defaultConfig {
+        applicationId = "com.kamyab.liquidglasssample"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 2
+        versionName = "0.5.0-alpha01"
+    }
     buildFeatures { compose = true }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
 }
 
 dependencies {
