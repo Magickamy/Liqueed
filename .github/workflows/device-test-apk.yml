@@ -2,6 +2,15 @@ name: Build Device Test APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "sample/**"
+      - "liquidglass/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/workflows/device-test-apk.yml"
   pull_request:
     paths:
       - "sample/**"
