@@ -35,7 +35,10 @@ internal object LiquidGlassRefractionShader {
         }
 
         half4 sampleBackdrop(float2 point) {
-            return background.eval(clampBackdropCoord(point));
+            // The input shader is already the padded backdrop crop. RenderEffect's child
+            // coordinate mapping is authoritative here; applying a second layer-local clamp
+            // shifts valid samples into the transparent padding on Android 15.
+            return background.eval(point);
         }
 
         float radiusForPoint(float2 p) {
