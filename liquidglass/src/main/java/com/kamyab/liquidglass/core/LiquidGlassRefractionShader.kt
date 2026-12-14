@@ -145,6 +145,13 @@ internal object LiquidGlassRefractionShader {
 
             float2 samplePoint = surfaceCenter + sampleLocal;
 
+            // Probe bypasses backdrop sampling and optical math completely.
+            // If this saturated output is not visible inside a glass surface, the
+            // RuntimeShader RenderEffect is not reaching the displayed layer.
+            if (uDebugMode > 4.5 && uDebugMode < 5.5) {
+                return half4(1.0, 0.0, 1.0, 1.0);
+            }
+
             // Diagnostic modes isolate the backdrop bridge from the optical math:
             // 1 = raw source, 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
             if (uDebugMode > 0.5 && uDebugMode < 1.5) {
