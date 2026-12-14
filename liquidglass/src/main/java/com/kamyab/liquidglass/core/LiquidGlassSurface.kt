@@ -1,6 +1,10 @@
 package com.kamyab.liquidglass.core
 
+import android.graphics.RenderEffect as PlatformRenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader as PlatformShader
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -19,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -26,18 +31,20 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.roundToInt
 import com.kamyab.liquidglass.theme.LiquidGlassPresets
 import com.kamyab.liquidglass.theme.LiquidGlassTokens
 
 /**
- * Draws a glass surface with layered tint, edge highlights and shading.
+ * Draws a glass surface with a shared optical material pipeline.
  *
- * When used inside [LiquidGlassBackdrop], this surface also draws a blurred copy of the
- * provider's background on Android 12 and above. On older Android versions it keeps the
- * translucent renderer as a fallback. The effect only samples the provider's background slot;
- * it does not capture arbitrary app-window content. `refractionStrength` remains a visual hint
- * and does not perform physical pixel displacement.
+ * Inside [LiquidGlassBackdrop], Android 13+ uses AGSL to displace sampled backdrop pixels
+ * near the rounded surface boundary. Android 12 uses native blur; older versions use the
+ * translucent renderer. Only the provider's explicit background slot is sampled.
+ *
+ * The first refraction pass approximates the supplied Shape as a rounded rectangle using
+ * [LiquidGlassTokens.radius]. Arbitrary path-aware normals and chromatic effects are later work.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -49,6 +56,23 @@ fun LiquidGlassSurface(
     val backdrop = LocalLiquidGlassBackdrop.current
     val backdropRenderLayer = rememberGraphicsLayer()
     val surfacePosition = remember { mutableStateOf(Offset.Zero) }
+    val density = LocalDensity.current
+    val blurRadiusPx = with(density) { tokens.blurStrength * 24.dp.toPx() }
+
+    val refractionShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            createRefractionShader()
+        } else {
+            null
+        }
+    }
+    val refractionEffect = remember(refractionShader, blurRadiusPx) {
+        if (refractionShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            createRefractionEffect(refractionShader, blurRadiusPx)
+        } else {
+            null
+        }
+    }
 
     val tintAlpha = (tokens.surfaceAlpha + tokens.blurStrength * 0.12f).coerceIn(0f, 1f)
     val edgeAlpha = (0.34f + tokens.refractionStrength * 0.24f).coerceIn(0f, 1f)
@@ -91,7 +115,7 @@ fun LiquidGlassSurface(
                     sourceLayer != null &&
                     sourceLayer.size != IntSize.Zero &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    tokens.blurStrength > 0f
+                    (tokens.blurStrength > 0f || tokens.refractionStrength > 0f)
                 ) {
                     backdropRenderLayer.record(
                         density = this,
@@ -101,18 +125,52 @@ fun LiquidGlassSurface(
                         drawLayer(sourceLayer)
                     }
 
-                    val blurRadius = tokens.blurStrength * 24.dp.toPx()
-                    backdropRenderLayer.renderEffect = BlurEffect(
-                        radiusX = blurRadius,
-                        radiusY = blurRadius,
-                        edgeTreatment = TileMode.Decal,
-                    )
-
                     val backdropOffset = backdrop.positionInRoot - surfacePosition.value
                     backdropRenderLayer.topLeft = IntOffset(
                         x = backdropOffset.x.roundToInt(),
                         y = backdropOffset.y.roundToInt(),
                     )
+
+                    if (
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        refractionShader != null &&
+                        refractionEffect != null
+                    ) {
+                        val surfaceOrigin = -backdropOffset
+                        val cornerRadiusPx = tokens.radius.toPx()
+                            .coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                        refractionShader.setFloatUniform(
+                            "uSurfaceOrigin",
+                            surfaceOrigin.x,
+                            surfaceOrigin.y,
+                        )
+                        refractionShader.setFloatUniform(
+                            "uSurfaceSize",
+                            size.width,
+                            size.height,
+                        )
+                        refractionShader.setFloatUniform("uCornerRadius", cornerRadiusPx)
+                        refractionShader.setFloatUniform(
+                            "uRefractionPx",
+                            tokens.refractionStrength * 22f,
+                        )
+                        refractionShader.setFloatUniform(
+                            "uEdgeBandPx",
+                            (cornerRadiusPx * 0.72f).coerceAtLeast(10f),
+                        )
+                        backdropRenderLayer.renderEffect = refractionEffect
+                    } else {
+                        backdropRenderLayer.renderEffect = if (blurRadiusPx > 0f) {
+                            BlurEffect(
+                                radiusX = blurRadiusPx,
+                                radiusY = blurRadiusPx,
+                                edgeTreatment = TileMode.Decal,
+                            )
+                        } else {
+                            null
+                        }
+                    }
+
                     drawLayer(backdropRenderLayer)
                 }
             }
@@ -129,4 +187,27 @@ fun LiquidGlassSurface(
             .padding(1.dp),
         content = content,
     )
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun createRefractionShader(): RuntimeShader =
+    RuntimeShader(LiquidGlassRefractionShader.Source)
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun createRefractionEffect(
+    shader: RuntimeShader,
+    blurRadiusPx: Float,
+): androidx.compose.ui.graphics.RenderEffect {
+    val refraction = PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
+    val combined = if (blurRadiusPx > 0f) {
+        val blur = PlatformRenderEffect.createBlurEffect(
+            blurRadiusPx,
+            blurRadiusPx,
+            PlatformShader.TileMode.DECAL,
+        )
+        PlatformRenderEffect.createChainEffect(refraction, blur)
+    } else {
+        refraction
+    }
+    return combined.asComposeRenderEffect()
 }

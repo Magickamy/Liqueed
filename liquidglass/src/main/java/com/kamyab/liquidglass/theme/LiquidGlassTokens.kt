@@ -9,8 +9,9 @@ import androidx.compose.ui.unit.dp
  *
  * `blurStrength` is normalized from 0 to 1. Inside [com.kamyab.liquidglass.core.LiquidGlassBackdrop],
  * it controls backdrop blur up to 24.dp on Android 12+; without a provider or on older devices,
- * the library falls back to its translucent renderer. `refractionStrength` still influences
- * edge styling only and does not perform physical pixel displacement.
+ * the library falls back to its translucent renderer. `refractionStrength` controls the first AGSL backdrop-displacement pass on Android 13+.
+ * That pass currently approximates surfaces as rounded rectangles; older Android versions
+ * retain the blur/translucent fallback.
  */
 data class LiquidGlassTokens(
     val tint: Color = Color(0xFFB9D7FF),
