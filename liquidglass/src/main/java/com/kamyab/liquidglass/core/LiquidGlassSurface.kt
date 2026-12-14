@@ -82,6 +82,27 @@ fun LiquidGlassSurface(
         directProbeShader?.let(::ShaderBrush)
     }
 
+    // Minimal RenderEffect probe. It reads a synthetic layer input and returns magenta,
+    // independently of the production optical shader and real backdrop capture.
+    val effectProbeShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(
+                """
+                uniform shader background;
+                half4 main(float2 fragCoord) {
+                    half4 sourceColor = background.eval(fragCoord);
+                    return half4(1.0, 0.0, 1.0, sourceColor.a);
+                }
+                """.trimIndent(),
+            )
+        } else null
+    }
+    val effectProbeEffect = remember(effectProbeShader) {
+        if (effectProbeShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            createEffectProbeEffect(effectProbeShader)
+        } else null
+    }
+
     val tintAlpha = (tokens.surfaceAlpha * 0.42f).coerceIn(0f, 0.20f)
     val glassFill = Brush.linearGradient(
         colorStops = arrayOf(
@@ -126,17 +147,37 @@ fun LiquidGlassSurface(
             .drawBehind {
                 // Diagnostics that deliberately bypass backdrop capture and RenderEffect.
                 // Solid tests Compose draw/state propagation; Brush tests AGSL RuntimeShader.
-                if (tokens.opticalDebugMode > 6.5f) {
+                if (tokens.opticalDebugMode > 6.5f && tokens.opticalDebugMode < 7.5f) {
                     drawRect(Color.Magenta)
                     return@drawBehind
                 }
-                if (tokens.opticalDebugMode > 5.5f) {
+                if (tokens.opticalDebugMode > 5.5f && tokens.opticalDebugMode < 6.5f) {
                     val brush = directProbeBrush
                     if (brush != null) {
                         drawRect(brush = brush)
                     } else {
                         drawRect(Color.Red)
                     }
+                    return@drawBehind
+                }
+                if (tokens.opticalDebugMode > 7.5f && tokens.opticalDebugMode < 8.5f) {
+                    // Render a known cyan input into this GraphicsLayer. A working
+                    // RuntimeShader RenderEffect must turn it magenta. This mode does not
+                    // require the backdrop provider, optical uniforms or production shader.
+                    val probeSize = IntSize(
+                        width = size.width.roundToInt().coerceAtLeast(1),
+                        height = size.height.roundToInt().coerceAtLeast(1),
+                    )
+                    backdropRenderLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = probeSize,
+                    ) {
+                        drawRect(Color.Cyan)
+                    }
+                    backdropRenderLayer.topLeft = IntOffset.Zero
+                    backdropRenderLayer.renderEffect = effectProbeEffect
+                    drawLayer(backdropRenderLayer)
                     return@drawBehind
                 }
 
@@ -260,6 +301,14 @@ fun LiquidGlassSurface(
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun createRefractionShader(): RuntimeShader =
     RuntimeShader(LiquidGlassRefractionShader.Source)
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private fun createEffectProbeEffect(
+    shader: RuntimeShader,
+): androidx.compose.ui.graphics.RenderEffect {
+    val effect = PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
+    return effect.asComposeRenderEffect()
+}
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun createRefractionEffect(
