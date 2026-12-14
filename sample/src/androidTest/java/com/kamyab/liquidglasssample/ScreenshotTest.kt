@@ -28,7 +28,12 @@ class ScreenshotTest {
     }
 
     private fun select(label: String) {
-        compose.onNodeWithTag("debug-mode-$label").performScrollTo().performClick()
+        val tag = when (label) {
+            "Ref Field", "Aurora", "Sunset", "Ocean", "Mono" -> "scene-$label"
+            "Reset to reference material" -> "reset-reference-material"
+            else -> "debug-mode-$label"
+        }
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
         compose.waitForIdle()
     }
 
