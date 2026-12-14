@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha10 — Production shader child-input probe
+
+- Changed the Core diagnostic to run the production optical RuntimeShader against a synthetic cyan GraphicsLayer input in raw-child-sampling mode.
+- Expected cyan output confirms the production shader can read the RenderEffect child shader; magenta remains reserved for the minimal FX probe.
+
+
 ## 0.5.0-alpha09 — Production shader isolation
 
 - Added a Core diagnostic that runs the production optical RuntimeShader against a synthetic cyan GraphicsLayer input.
