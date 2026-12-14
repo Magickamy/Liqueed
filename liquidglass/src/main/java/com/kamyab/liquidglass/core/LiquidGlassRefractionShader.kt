@@ -1,19 +1,20 @@
 package com.kamyab.liquidglass.core
 
 /**
- * Shared perimeter lens field for all Liqueed surfaces.
+ * Liqueed's shared rounded-surface optical field.
  *
- * A rounded-rectangle signed-distance/normal field deforms backdrop samples around every
- * boundary segment. A broad convex mapping extends the optical body into the center. A small
- * shader-space blur kernel is applied to the sampled backdrop so blur remains visible on
- * Android 13+ independently of platform RenderEffect chaining.
+ * The shader evaluates the actual corner radii of the Compose outline, derives a local
+ * perimeter normal, and maps each output pixel back to a displaced backdrop coordinate.
+ * A separate multi-tap Gaussian-like kernel blurs the displaced sample. Lighting is applied
+ * after sampling; foreground Compose content is drawn afterwards and remains sharp.
  */
 internal object LiquidGlassRefractionShader {
     val Source = """
         uniform shader background;
+
         uniform float2 uSurfaceOrigin;
         uniform float2 uSurfaceSize;
-        uniform float uCornerRadius;
+        uniform float4 uCornerRadii;
         uniform float uRefractionPx;
         uniform float uEdgeBandPx;
         uniform float uChromaticPx;
@@ -21,169 +22,181 @@ internal object LiquidGlassRefractionShader {
         uniform float uOpticalThickness;
         uniform float uPerimeterLensStrength;
         uniform float uBlurRadiusPx;
-        uniform float uBlurStrength;
         uniform float2 uLightDirection;
 
-        float roundedRectDistance(float2 point, float2 halfSize, float radius) {
-            float2 q = abs(point) - (halfSize - float2(radius));
-            return length(max(q, 0.0)) +
-                min(max(q.x, q.y), 0.0) - radius;
+        float radiusForPoint(float2 p) {
+            if (p.x < 0.0) {
+                return p.y < 0.0 ? uCornerRadii.x : uCornerRadii.w;
+            }
+            return p.y < 0.0 ? uCornerRadii.y : uCornerRadii.z;
         }
 
-        float2 roundedRectNormal(float2 point, float2 halfSize, float radius) {
-            float2 q = abs(point) - (halfSize - float2(radius));
+        float roundedRectDistance(float2 p, float2 halfSize) {
+            float radius = radiusForPoint(p);
+            float2 q = abs(p) - (halfSize - float2(radius));
+            float2 outside = max(q, 0.0);
+            return length(outside) + min(max(q.x, q.y), 0.0) - radius;
+        }
+
+        float2 roundedRectNormal(float2 p, float2 halfSize) {
+            float radius = radiusForPoint(p);
+            float2 q = abs(p) - (halfSize - float2(radius));
             float2 outside = max(q, 0.0);
             float outsideLength = length(outside);
 
             if (outsideLength > 0.001) {
-                return sign(point) * (outside / outsideLength);
+                return sign(p) * (outside / outsideLength);
             }
 
-            if (q.x > q.y) {
-                return float2(sign(point.x), 0.0);
-            }
-            return float2(0.0, sign(point.y));
+            return q.x > q.y
+                ? float2(sign(p.x), 0.0)
+                : float2(0.0, sign(p.y));
         }
 
-        half4 sampleSoftBackdrop(float2 point) {
-            float blurRadius = max(uBlurRadiusPx, 0.0);
+        half4 sampleBlurredBackdrop(float2 point) {
+            float radius = max(uBlurRadiusPx, 0.0);
             half4 centerSample = background.eval(point);
-            if (blurRadius < 0.35 || uBlurStrength < 0.005) {
+            if (radius < 0.45) {
                 return centerSample;
             }
 
-            float2 dx = float2(blurRadius, 0.0);
-            float2 dy = float2(0.0, blurRadius);
-            half4 result = centerSample * 0.40;
-            result += background.eval(point + dx) * 0.15;
-            result += background.eval(point - dx) * 0.15;
-            result += background.eval(point + dy) * 0.15;
-            result += background.eval(point - dy) * 0.15;
-            return mix(centerSample, result, clamp(uBlurStrength * 2.4, 0.0, 1.0));
+            float2 axisX = float2(radius, 0.0);
+            float2 axisY = float2(0.0, radius);
+            float diagonalRadius = radius * 0.70710678;
+            float2 diagonalA = float2(diagonalRadius, diagonalRadius);
+            float2 diagonalB = float2(diagonalRadius, -diagonalRadius);
+
+            // Normalized 9-tap kernel. Blur radius is independent of refraction strength.
+            half4 blurred = centerSample * 0.25;
+            blurred += background.eval(point + axisX) * 0.10;
+            blurred += background.eval(point - axisX) * 0.10;
+            blurred += background.eval(point + axisY) * 0.10;
+            blurred += background.eval(point - axisY) * 0.10;
+            blurred += background.eval(point + diagonalA) * 0.10;
+            blurred += background.eval(point - diagonalA) * 0.10;
+            blurred += background.eval(point + diagonalB) * 0.10;
+            blurred += background.eval(point - diagonalB) * 0.10;
+            return blurred;
         }
 
         half4 main(float2 fragCoord) {
-            float2 center = uSurfaceOrigin + uSurfaceSize * 0.5;
-            float2 localPoint = fragCoord - center;
             float2 halfSize = uSurfaceSize * 0.5;
-            float radius = min(uCornerRadius, min(halfSize.x, halfSize.y));
+            float2 surfaceCenter = uSurfaceOrigin + halfSize;
+            float2 localPoint = fragCoord - surfaceCenter;
 
-            float signedDistance = roundedRectDistance(localPoint, halfSize, radius);
+            float signedDistance = roundedRectDistance(localPoint, halfSize);
             float insideDepth = max(-signedDistance, 0.0);
-            float2 normal = roundedRectNormal(localPoint, halfSize, radius);
-            float2 tangent = float2(-normal.y, normal.x);
+            float2 boundaryNormal = roundedRectNormal(localPoint, halfSize);
 
             float edgeBand = max(uEdgeBandPx, 1.0);
-            float depthRatio = insideDepth / edgeBand;
+            float depth = clamp(insideDepth / edgeBand, 0.0, 1.0);
 
-            // Strong lens response just inside the contact boundary, fading toward the center.
-            float perimeterProfile =
-                smoothstep(0.015, 0.22, depthRatio) *
-                exp(-pow((depthRatio - 0.40) / 0.52, 2.0));
-            float centerVolume = smoothstep(0.34, 1.15, depthRatio);
+            // Optical body profile: maximum angular change in the shoulder region,
+            // fading smoothly at both the contact line and the central flat region.
+            float shoulder = smoothstep(0.015, 0.14, depth) *
+                (1.0 - smoothstep(0.78, 1.0, depth));
+            float lensProfile = shoulder *
+                exp(-pow((depth - 0.38) / 0.52, 2.0));
 
-            // Convex-lens sampling along the full perimeter: top, bottom and both end caps.
-            // Moving the sample point toward the local volume center produces visible
-            // magnification and curvature instead of a uniform color shift.
-            float normalDisplacement =
-                uRefractionPx * perimeterProfile *
-                uPerimeterLensStrength * uOpticalThickness;
-            float2 sampleLocal = localPoint - normal * normalDisplacement;
+            // Snell-inspired screen-space displacement along the local surface normal.
+            // Unlike a tint or border, this changes the coordinates of the sampled image.
+            float displacement = uRefractionPx *
+                uPerimeterLensStrength *
+                uOpticalThickness *
+                lensProfile;
+            float2 sampleLocal = localPoint - boundaryNormal * displacement;
 
-            // A mild global dome magnification makes the capsule read as one continuous volume.
-            float crownScale = 1.0 -
-                0.045 * centerVolume * uOpticalThickness;
-            sampleLocal *= crownScale;
+            // Add a small, continuous center magnification so the surface reads as one volume.
+            float centerWeight = smoothstep(0.34, 1.0, depth);
+            float centerScale = 1.0 - 0.018 * centerWeight * uOpticalThickness;
+            sampleLocal *= centerScale;
 
-            // Curved-corner radial mapping adds local lens curvature where both corner axes bend.
-            float2 cornerCoord = abs(localPoint) - (halfSize - float2(radius));
-            float cornerMask =
-                step(0.0, cornerCoord.x) *
-                step(0.0, cornerCoord.y) *
-                smoothstep(radius * 0.12, max(radius * 0.72, 1.0),
-                    min(cornerCoord.x, cornerCoord.y));
-            float2 cornerCenter = sign(localPoint) * (halfSize - float2(radius));
+            // Each rounded corner is a radial lens region in addition to the general perimeter.
+            float radius = radiusForPoint(localPoint);
+            float2 cornerBase = halfSize - float2(radius);
+            float2 cornerQ = abs(localPoint) - cornerBase;
+            float cornerDepth = min(max(cornerQ.x, 0.0), max(cornerQ.y, 0.0));
+            float cornerMask = radius > 0.5
+                ? smoothstep(0.0, max(radius * 0.18, 1.0), cornerDepth)
+                : 0.0;
+
+            float2 cornerCenter = sign(localPoint) * cornerBase;
             float2 cornerVector = localPoint - cornerCenter;
             float cornerScale = 1.0 -
-                0.16 * cornerMask * perimeterProfile *
+                0.20 * cornerMask * lensProfile *
                 uPerimeterLensStrength * uOpticalThickness;
-            float2 cornerSample = cornerCenter + cornerVector * cornerScale;
-            sampleLocal = mix(sampleLocal, cornerSample, cornerMask * 0.72);
+            float2 radialCornerSample = cornerCenter + cornerVector * cornerScale;
+            sampleLocal = mix(sampleLocal, radialCornerSample, cornerMask * 0.82);
 
-            // Controlled tangential shear bends the image around the curved perimeter.
-            float tangentShear = uRefractionPx * 0.10 *
-                cornerMask * perimeterProfile * uOpticalThickness;
-            sampleLocal += tangent * tangentShear;
+            float2 samplePoint = surfaceCenter + sampleLocal;
+            half4 baseSample = sampleBlurredBackdrop(samplePoint);
 
-            float2 samplePoint = center + sampleLocal;
-            half4 baseSample = sampleSoftBackdrop(samplePoint);
-
-            // Chromatic separation is intentionally subtle and limited to the curved boundary.
-            float curvatureWeight = mix(0.35, 1.0, cornerMask);
-            float fringe = uChromaticPx *
-                exp(-insideDepth / max(edgeBand * 0.30, 1.0)) *
-                curvatureWeight;
-            half4 redSample = background.eval(samplePoint + normal * fringe);
-            half4 blueSample = background.eval(samplePoint - normal * fringe);
+            // Low-amplitude dispersion is applied only to the highly curved boundary zone.
+            float curvedRegion = mix(0.32, 1.0, cornerMask);
+            float fringe = uChromaticPx * curvedRegion *
+                exp(-insideDepth / max(edgeBand * 0.22, 1.0));
+            half4 redSample = background.eval(samplePoint + boundaryNormal * fringe);
+            half4 blueSample = background.eval(samplePoint - boundaryNormal * fringe);
             float3 color = float3(
                 mix(baseSample.r, redSample.r, 0.45),
                 baseSample.g,
                 mix(baseSample.b, blueSample.b, 0.45)
             );
 
-            // Convex rim response and a very restrained contact line.
-            float contactFalloff = exp(-insideDepth / max(edgeBand * 0.26, 1.0));
-            float edgeSlope = perimeterProfile * 2.6;
-            float normalZ = inversesqrt(1.0 + pow(edgeSlope * 0.34, 2.0));
-            float fresnel = pow(clamp(1.0 - normalZ, 0.0, 1.0), 2.0);
-            float contactLine = exp(-pow(
-                insideDepth / max(edgeBand * 0.035, 1.0),
-                2.0
+            // Approximate a 3D convex normal from the perimeter height gradient.
+            float slope = lensProfile * 2.0;
+            float3 surfaceNormal = normalize(float3(
+                -boundaryNormal.x * slope,
+                -boundaryNormal.y * slope,
+                1.0
             ));
+            float3 lightDirection = normalize(float3(
+                uLightDirection.x,
+                uLightDirection.y,
+                0.72
+            ));
+            float3 viewDirection = float3(0.0, 0.0, 1.0);
+            float3 halfVector = normalize(lightDirection + viewDirection);
+            float fresnel = pow(
+                clamp(1.0 - surfaceNormal.z, 0.0, 1.0),
+                2.4
+            );
+            float specular = pow(
+                max(dot(surfaceNormal, halfVector), 0.0),
+                48.0
+            );
 
-            // Cool end reflections and restrained pink environmental response in the body.
+            // Very subtle environment response: reflection, not a colored opaque overlay.
             float normalizedX = localPoint.x / max(halfSize.x, 1.0);
-            float pinkReflection = exp(-pow(normalizedX / 0.50, 2.0));
-            float blueEnds = smoothstep(0.20, 0.94, abs(normalizedX));
+            float pinkReflection = exp(-pow(normalizedX / 0.52, 2.0));
+            float blueEnds = smoothstep(0.18, 0.95, abs(normalizedX));
             float3 environmentTint = mix(
-                float3(0.20, 0.56, 0.88),
-                float3(0.78, 0.35, 0.63),
+                float3(0.24, 0.55, 0.82),
+                float3(0.72, 0.43, 0.66),
                 pinkReflection
             );
             environmentTint = mix(
                 environmentTint,
-                float3(0.15, 0.40, 0.78),
-                blueEnds * 0.58
+                float3(0.18, 0.39, 0.70),
+                blueEnds * 0.45
             );
 
-            float bodyReflection =
-                (0.035 + 0.075 * centerVolume) *
-                uIridescence * uOpticalThickness;
-            color = mix(color, color * 0.84 + environmentTint * 0.16, bodyReflection);
+            color = mix(
+                color,
+                color * 0.92 + environmentTint * 0.08,
+                uIridescence * uOpticalThickness * 0.22
+            );
 
-            // Soft, localized reflections; no continuous neon outline.
-            float2 normalizedPoint = localPoint / max(halfSize, float2(1.0));
-            float upperStreak = exp(-pow((normalizedPoint.y + 0.80) / 0.075, 2.0)) *
-                (1.0 - smoothstep(0.32, 0.94, abs(normalizedPoint.x)));
-            float softReflection = exp(-pow(
-                (normalizedPoint.x + 0.38) / 0.24,
+            float contact = exp(-pow(
+                insideDepth / max(edgeBand * 0.035, 1.0),
                 2.0
-            ) - pow((normalizedPoint.y + 0.48) / 0.25, 2.0));
-            float2 lightDir = normalize(uLightDirection);
-            float directional = pow(
-                max(dot(normal, -lightDir), 0.0),
-                7.0
-            ) * contactFalloff;
-
-            float3 pearl = float3(0.78, 0.91, 1.0);
-            float3 coolReflection = float3(0.31, 0.66, 0.98);
-            color += pearl * upperStreak * (0.13 + 0.14 * uOpticalThickness);
-            color += pearl * softReflection * 0.05 * uOpticalThickness;
-            color += coolReflection * directional * 0.07 * uOpticalThickness;
-            color += float3(0.055, 0.12, 0.20) *
-                contactLine * (0.08 + 0.12 * uOpticalThickness);
-            color += float3(0.55, 0.78, 0.98) *
-                fresnel * contactFalloff * 0.10 * uOpticalThickness;
+            ));
+            float3 coolHighlight = float3(0.66, 0.86, 1.0);
+            color += coolHighlight *
+                (fresnel * 0.16 + specular * 0.30) *
+                uOpticalThickness;
+            color += float3(0.025, 0.055, 0.09) *
+                contact * 0.12 * uOpticalThickness;
 
             return half4(clamp(color, 0.0, 1.0), baseSample.a);
         }
