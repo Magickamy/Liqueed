@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-alpha06 — Isolated RuntimeShader probe
+
+- Added a solid magenta diagnostic mode that bypasses backdrop sampling and optical calculations.
+- Use this probe to confirm that the RuntimeShader RenderEffect reaches the clipped glass surface before testing backdrop coordinates or refraction.
+
+
 ## 0.5.0-alpha05 — Backdrop sampling bounds
 
 - Clamp every AGSL backdrop sample, including blur taps and chromatic offsets, to the captured backdrop's pixel bounds.
