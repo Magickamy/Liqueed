@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +52,7 @@ fun LiquidGlassSurface(
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
     val backdropRenderLayer = rememberGraphicsLayer()
+    val surfacePosition = remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val blurRadiusPx = with(density) { tokens.blurStrength * 34.dp.toPx() }
 
@@ -63,8 +65,7 @@ fun LiquidGlassSurface(
         } else null
     }
 
-    val tintAlpha = (tokens.surfaceAlpha * 0.42f)
-        .coerceIn(0f, 0.20f)
+    val tintAlpha = (tokens.surfaceAlpha * 0.42f).coerceIn(0f, 0.20f)
     val glassFill = Brush.linearGradient(
         colorStops = arrayOf(
             0.0f to Color.White.copy(alpha = 0.055f),
@@ -97,7 +98,7 @@ fun LiquidGlassSurface(
 
     Box(
         modifier = modifier
-            .onGloballyPositioned { /* Keeps layout position updates synchronized with Compose. */ }
+            .onGloballyPositioned { surfacePosition.value = it.positionInRoot() }
             .shadow(
                 elevation = tokens.elevation,
                 shape = shape,
@@ -120,16 +121,92 @@ fun LiquidGlassSurface(
                         drawLayer(sourceLayer)
                     }
 
-                    val surfacePosition = this@Box.run {
-                        // Surface position and backdrop position are both expressed in root coordinates.
-                        // DrawScope origin is the surface's local origin.
-                        Offset.Zero
+                    // The recorded backdrop is positioned in this surface's local coordinate space.
+                    val backdropOffset = backdrop.positionInRoot - surfacePosition.value
+                    backdropRenderLayer.topLeft = IntOffset(
+                        x = backdropOffset.x.roundToInt(),
+                        y = backdropOffset.y.roundToInt(),
+                    )
+
+                    if (
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        refractionShader != null &&
+                        refractionEffect != null
+                    ) {
+                        // Read the real rounded-corner radii from the supplied Compose Shape.
+                        // Generic paths use the token radius as a documented approximation.
+                        val fallbackRadius = tokens.radius.toPx()
+                            .coerceAtMost(minOf(size.width, size.height) * 0.5f)
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        val cornerRadii = when (outline) {
+                            is Outline.Rectangle -> floatArrayOf(0f, 0f, 0f, 0f)
+                            is Outline.Rounded -> {
+                                val rr = outline.roundRect
+                                floatArrayOf(
+                                    (rr.topLeftCornerRadius.x + rr.topLeftCornerRadius.y) * 0.5f,
+                                    (rr.topRightCornerRadius.x + rr.topRightCornerRadius.y) * 0.5f,
+                                    (rr.bottomRightCornerRadius.x + rr.bottomRightCornerRadius.y) * 0.5f,
+                                    (rr.bottomLeftCornerRadius.x + rr.bottomLeftCornerRadius.y) * 0.5f,
+                                )
+                            }
+                            is Outline.Generic -> floatArrayOf(
+                                fallbackRadius,
+                                fallbackRadius,
+                                fallbackRadius,
+                                fallbackRadius,
+                            )
+                        }
+
+                        val surfaceOrigin = -backdropOffset
+                        val shortSide = minOf(size.width, size.height)
+                        val edgeBandPx = maxOf(shortSide * 0.36f, 12f)
+
+                        refractionShader.setFloatUniform(
+                            "uSurfaceOrigin",
+                            surfaceOrigin.x,
+                            surfaceOrigin.y,
+                        )
+                        refractionShader.setFloatUniform(
+                            "uSurfaceSize",
+                            size.width,
+                            size.height,
+                        )
+                        refractionShader.setFloatUniform(
+                            "uCornerRadii",
+                            cornerRadii[0],
+                            cornerRadii[1],
+                            cornerRadii[2],
+                            cornerRadii[3],
+                        )
+                        refractionShader.setFloatUniform(
+                            "uRefractionPx",
+                            tokens.refractionStrength * shortSide * 0.24f,
+                        )
+                        refractionShader.setFloatUniform("uEdgeBandPx", edgeBandPx)
+                        refractionShader.setFloatUniform(
+                            "uChromaticPx",
+                            tokens.chromaticAberration * 0.55f,
+                        )
+                        refractionShader.setFloatUniform("uIridescence", tokens.iridescence)
+                        refractionShader.setFloatUniform("uOpticalThickness", tokens.opticalThickness)
+                        refractionShader.setFloatUniform(
+                            "uPerimeterLensStrength",
+                            tokens.perimeterLensStrength,
+                        )
+                        refractionShader.setFloatUniform("uBlurRadiusPx", blurRadiusPx)
+                        refractionShader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
+                        backdropRenderLayer.renderEffect = refractionEffect
+                    } else {
+                        // API 31–32 fallback: blur only; there is no AGSL refraction path.
+                        backdropRenderLayer.renderEffect = if (blurRadiusPx > 0f) {
+                            BlurEffect(
+                                radiusX = blurRadiusPx,
+                                radiusY = blurRadiusPx,
+                                edgeTreatment = TileMode.Decal,
+                            )
+                        } else null
                     }
-                    val surfaceRootPosition = this@drawBehind.run {
-                        // Accessed from the positioned callback state below by modifier placement.
-                        Offset.Zero
-                    }
-                    // Filled immediately below by a dedicated position state.
+                    drawLayer(backdropRenderLayer)
                 }
             }
             .background(glassFill)
