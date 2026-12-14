@@ -59,7 +59,7 @@ internal object LiquidGlassRefractionShader {
             result += background.eval(point - dx) * 0.15;
             result += background.eval(point + dy) * 0.15;
             result += background.eval(point - dy) * 0.15;
-            return mix(centerSample, result, clamp(uBlurStrength * 1.35, 0.0, 1.0));
+            return mix(centerSample, result, clamp(uBlurStrength * 2.4, 0.0, 1.0));
         }
 
         half4 main(float2 fragCoord) {
