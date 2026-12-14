@@ -74,11 +74,11 @@ private fun DeviceTestScreen() {
     }
 
     var preset by remember { mutableStateOf("Aurora") }
-    var opacity by remember { mutableFloatStateOf(0.10f) }
-    var refraction by remember { mutableFloatStateOf(0.94f) }
-    var blur by remember { mutableFloatStateOf(0.055f) }
-    var chromatic by remember { mutableFloatStateOf(0.20f) }
-    var iridescence by remember { mutableFloatStateOf(0.54f) }
+    var opacity by remember { mutableFloatStateOf(0.07f) }
+    var refraction by remember { mutableFloatStateOf(0.96f) }
+    var blur by remember { mutableFloatStateOf(0.24f) }
+    var chromatic by remember { mutableFloatStateOf(0.10f) }
+    var iridescence by remember { mutableFloatStateOf(0.24f) }
     var thickness by remember { mutableFloatStateOf(0.96f) }
     var perimeterLens by remember { mutableFloatStateOf(1.0f) }
     var enabled by remember { mutableStateOf(true) }
@@ -135,6 +135,9 @@ private fun DeviceTestScreen() {
             )
 
             VoiceCapsulePreview(tokens)
+
+            SectionLabel("ONE MATERIAL · MULTIPLE SHAPES")
+            MaterialShapeGallery(tokens)
 
             SectionLabel("BACKDROP")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -248,11 +251,11 @@ private fun DeviceTestScreen() {
                     sceneName = "Aurora"
                     customImage = null
                     preset = "Aurora"
-                    opacity = 0.10f
+                    opacity = 0.07f
                     refraction = 0.94f
-                    blur = 0.055f
-                    chromatic = 0.20f
-                    iridescence = 0.54f
+                    blur = 0.24f
+                    chromatic = 0.10f
+                    iridescence = 0.24f
                     thickness = 0.96f
                     perimeterLens = 1.0f
                     enabled = true
@@ -282,8 +285,9 @@ private fun VoiceCapsulePreview(tokens: LiquidGlassTokens) {
         radius = 48.dp,
         elevation = 24.dp,
         surfaceAlpha = 0.08f,
-        blurStrength = 0.025f,
-        opticalThickness = (tokens.opticalThickness * 1.08f).coerceIn(0f, 1f),
+        blurStrength = tokens.blurStrength,
+        surfaceAlpha = tokens.surfaceAlpha,
+        opticalThickness = tokens.opticalThickness,
         perimeterLensStrength = tokens.perimeterLensStrength,
     )
     LiquidGlassSurface(
@@ -312,9 +316,9 @@ private fun VoiceCapsulePreview(tokens: LiquidGlassTokens) {
                 CircleShape,
                 capsuleTokens.copy(
                     radius = 29.dp,
-                    surfaceAlpha = 0.12f,
-                    blurStrength = 0.035f,
-                    refractionStrength = (tokens.refractionStrength * 0.88f).coerceIn(0f, 1f),
+                    surfaceAlpha = tokens.surfaceAlpha,
+                    blurStrength = tokens.blurStrength,
+                    refractionStrength = tokens.refractionStrength,
                 ),
             ) {
                 Canvas(Modifier.fillMaxSize().padding(20.dp)) {
@@ -325,6 +329,36 @@ private fun VoiceCapsulePreview(tokens: LiquidGlassTokens) {
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.12f),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MaterialShapeGallery(tokens: LiquidGlassTokens) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LiquidGlassSurface(Modifier.weight(1f).height(58.dp), CircleShape, tokens) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("PILL", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        LiquidGlassSurface(Modifier.size(58.dp), CircleShape, tokens) {
+            Canvas(Modifier.fillMaxSize().padding(17.dp)) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.9f),
+                    radius = size.minDimension * 0.37f,
+                    style = Stroke(width = 1.7.dp.toPx()),
+                )
+                drawCircle(color = Color.White.copy(alpha = 0.42f), radius = size.minDimension * 0.17f)
+            }
+        }
+        LiquidGlassSurface(Modifier.weight(1f).height(58.dp), RoundedCornerShape(22.dp), tokens) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("SOFT TILE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -422,6 +456,27 @@ private fun SceneBackground(scene: Scene) {
             Orb(0.70f, 0.88f, 0.23f, scene.accents[2]),
             Orb(1.00f, 0.94f, 0.20f, scene.accents[0]),
         )
+        val gridStep = 34.dp.toPx()
+        var gridX = 0f
+        while (gridX < size.width) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.075f),
+                start = Offset(gridX, 0f),
+                end = Offset(gridX, size.height),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+            gridX += gridStep
+        }
+        var gridY = 0f
+        while (gridY < size.height) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.075f),
+                start = Offset(0f, gridY),
+                end = Offset(size.width, gridY),
+                strokeWidth = 0.8.dp.toPx(),
+            )
+            gridY += gridStep
+        }
         val radiusUnit = size.minDimension
         orbs.forEach { orb ->
             val radius = radiusUnit * orb.radius
