@@ -5,6 +5,7 @@ import android.graphics.Color as AndroidColor
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -130,6 +131,31 @@ class LiquidGlassPipelineTest {
             near(AndroidColor.red(pixel), green) &&
                 near(AndroidColor.green(pixel), blue) &&
                 near(AndroidColor.blue(pixel), red),
+        )
+    }
+
+    @Test
+    fun capturedBackdropLayerContainsVisiblePixels() {
+        // Mode 10 draws the captured GraphicsLayer directly, then applies a 35% green overlay.
+        // The opaque black content cover above makes this independent of the visible backdrop.
+        val (pixel, at) = probe(capture(10f), 0.5f, 0.5f)
+        val sourceRed = (at.x.toInt() / 8) % 256
+        val sourceGreen = (at.y.toInt() / 8) % 256
+        val sourceBlue = 64
+        val expectedRed = (sourceRed * 0.65f).toInt()
+        val expectedGreen = (sourceGreen * 0.65f + 255f * 0.35f).toInt()
+        val expectedBlue = (sourceBlue * 0.65f).toInt()
+        assertTrue(
+            "Captured layer red expected $expectedRed, was ${AndroidColor.red(pixel)} (${describe(pixel)})",
+            near(AndroidColor.red(pixel), expectedRed),
+        )
+        assertTrue(
+            "Captured layer green expected $expectedGreen, was ${AndroidColor.green(pixel)} (${describe(pixel)})",
+            near(AndroidColor.green(pixel), expectedGreen),
+        )
+        assertTrue(
+            "Captured layer blue expected $expectedBlue, was ${AndroidColor.blue(pixel)} (${describe(pixel)})",
+            near(AndroidColor.blue(pixel), expectedBlue),
         )
     }
 
