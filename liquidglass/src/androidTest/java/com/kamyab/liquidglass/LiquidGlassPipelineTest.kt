@@ -42,6 +42,8 @@ class LiquidGlassPipelineTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var mode by mutableStateOf(0f)
+    private var blueLevel by mutableStateOf(64)
+    private var surfaceY by mutableStateOf(400)
     private var origin = Offset.Zero
     private var surfaceTopLeft = Offset.Zero
     private var surfaceSize = Size.Zero
@@ -58,7 +60,7 @@ class LiquidGlassPipelineTest {
                             var x = 0
                             while (x < size.width) {
                                 drawRect(
-                                    Color(red = (x / 8) % 256, green = (y / 8) % 256, blue = 64),
+                                    Color(red = (x / 8) % 256, green = (y / 8) % 256, blue = blueLevel),
                                     topLeft = Offset(x.toFloat(), y.toFloat()),
                                     size = Size(8f, 8f),
                                 )
@@ -69,7 +71,7 @@ class LiquidGlassPipelineTest {
                     }
                 },
             ) {
-                Box(Modifier.offset { IntOffset(120, 400) }) {
+                Box(Modifier.offset { IntOffset(120, surfaceY) }) {
                     LiquidGlassSurface(
                         modifier = Modifier
                             .size(width = 240.dpValue, height = 120.dpValue)
@@ -117,6 +119,70 @@ class LiquidGlassPipelineTest {
         "rgb(${AndroidColor.red(pixel)}, ${AndroidColor.green(pixel)}, ${AndroidColor.blue(pixel)})"
 
     private fun near(a: Int, b: Int) = abs(a - b) <= 4
+
+    /** Raw mode rotates channels: screen (r, g, b) = backdrop (g, b, r). */
+    private fun assertRawAligned(shot: Bitmap, fx: Float, fy: Float, blue: Int = 64) {
+        val (pixel, at) = probe(shot, fx, fy)
+        val red = (at.x.toInt() / 8) % 256
+        val green = (at.y.toInt() / 8) % 256
+        assertTrue(
+            "Raw at ($fx, $fy) expected rgb($green, $blue, $red), was ${describe(pixel)}",
+            near(AndroidColor.red(pixel), green) &&
+                near(AndroidColor.green(pixel), blue) &&
+                near(AndroidColor.blue(pixel), red),
+        )
+    }
+
+    @Test
+    fun rawShowsTheBackdropPixelsInPlace() {
+        val shot = capture(1f)
+        assertRawAligned(shot, 0.5f, 0.5f)
+        assertRawAligned(shot, 0.2f, 0.3f)
+        assertRawAligned(shot, 0.8f, 0.7f)
+    }
+
+    @Test
+    fun rawStaysAlignedAfterTheSurfaceMoves() {
+        capture(1f)
+        compose.runOnUiThread { surfaceY = 900 }
+        assertRawAligned(capture(1f), 0.5f, 0.5f)
+    }
+
+    @Test
+    fun glassUpdatesWhenOnlyTheBackdropChanges() {
+        capture(1f)
+        compose.runOnUiThread { blueLevel = 192 }
+        assertRawAligned(capture(1f), 0.5f, 0.5f, blue = 192)
+    }
+
+    @Test
+    fun samplesMayComeFromOutsideTheGlass() {
+        // Near the right cap, the shifted sample lies beyond the surface bounds.
+        val (pixel, at) = probe(capture(3f), 0.95f, 0.5f)
+        val shift = maxOf(0.96f * minOf(surfaceSize.width, surfaceSize.height) * 0.24f, 48f)
+        assertTrue(at.x + shift > surfaceTopLeft.x - origin.x + surfaceSize.width)
+        val expectedRed = ((at.x + shift).toInt() / 8) % 256
+        assertTrue(
+            "Outside sample expected r=$expectedRed, was ${describe(pixel)}",
+            near(AndroidColor.red(pixel), expectedRed) && near(AndroidColor.blue(pixel), 64),
+        )
+    }
+
+    @Test
+    fun materialBendsThePerimeterAndKeepsTheCentreClear() {
+        val shot = capture(0f)
+        val (centre, centreAt) = probe(shot, 0.5f, 0.5f)
+        assertTrue(
+            "Centre should stay close to the backdrop, was ${describe(centre)}",
+            abs(AndroidColor.red(centre) - centreAt.x.toInt() / 8) <= 14 &&
+                abs(AndroidColor.green(centre) - centreAt.y.toInt() / 8) <= 14,
+        )
+        val (edge, edgeAt) = probe(shot, 0.5f, 0.1f)
+        assertTrue(
+            "Top shoulder should pull pixels from nearer the centre: backdrop g=${edgeAt.y.toInt() / 8}, was ${describe(edge)}",
+            AndroidColor.green(edge) - edgeAt.y.toInt() / 8 >= 4,
+        )
+    }
 
     @Test
     fun shaderProbeReachesScreen() {

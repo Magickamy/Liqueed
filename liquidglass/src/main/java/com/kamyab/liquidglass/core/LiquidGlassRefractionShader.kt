@@ -11,7 +11,8 @@ package com.kamyab.liquidglass.core
 internal object LiquidGlassRefractionShader {
     val Source = """
         uniform shader background;
-        uniform float2 uBackdropSize;
+        uniform float2 uSampleMin;
+        uniform float2 uSampleMax;
 
         uniform float2 uSurfaceOrigin;
         uniform float2 uSurfaceSize;
@@ -26,13 +27,11 @@ internal object LiquidGlassRefractionShader {
         uniform float uDebugMode;
         uniform float2 uLightDirection;
 
-        // RuntimeShader coordinates are local to the recorded backdrop layer.
-        // Clamp to its pixel-center bounds, not to the glass surface bounds: rays may
-        // legitimately sample outside the glass silhouette while remaining in the backdrop.
+        // RuntimeShader coordinates are local to the padded effect layer. uSampleMin/Max are
+        // the real backdrop's pixel centres in that space, not the glass surface bounds: rays
+        // may legitimately sample outside the glass silhouette.
         float2 clampBackdropCoord(float2 point) {
-            float2 minCoord = float2(0.5);
-            float2 maxCoord = max(uBackdropSize - float2(0.5), minCoord);
-            return clamp(point, minCoord, maxCoord);
+            return clamp(point, uSampleMin, max(uSampleMax, uSampleMin));
         }
 
         half4 sampleBackdrop(float2 point) {
@@ -94,6 +93,11 @@ internal object LiquidGlassRefractionShader {
             return blurred;
         }
 
+        // Diagnostic output is opaque; magenta marks a sample that returned no pixels.
+        half4 diagnostic(half4 source) {
+            return half4(source.rgb + (1.0 - source.a) * half3(1.0, 0.0, 1.0), 1.0);
+        }
+
         half4 main(float2 fragCoord) {
             // Keep the production-shader probe ahead of all optical calculations.
             if (uDebugMode > 4.5 && uDebugMode < 5.5) {
@@ -151,18 +155,19 @@ internal object LiquidGlassRefractionShader {
             float2 samplePoint = surfaceCenter + sampleLocal;
 
             // Diagnostic modes isolate the backdrop bridge from the optical math:
-            // 1 = raw source, 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
+            // 1 = raw source with rotated colour channels (so it cannot be mistaken for an
+            // empty surface), 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
             if (uDebugMode > 0.5 && uDebugMode < 1.5) {
-                return sampleBackdrop(fragCoord);
+                return diagnostic(sampleBackdrop(fragCoord)).gbra;
             }
             if (uDebugMode > 1.5 && uDebugMode < 2.5) {
-                return sampleBlurredBackdrop(fragCoord);
+                return diagnostic(sampleBlurredBackdrop(fragCoord));
             }
             if (uDebugMode > 2.5 && uDebugMode < 3.5) {
-                return sampleBackdrop(fragCoord + float2(max(uRefractionPx, 48.0), 0.0));
+                return diagnostic(sampleBackdrop(fragCoord + float2(max(uRefractionPx, 48.0), 0.0)));
             }
             if (uDebugMode > 3.5 && uDebugMode < 4.5) {
-                return sampleBackdrop(samplePoint);
+                return diagnostic(sampleBackdrop(samplePoint));
             }
 
             half4 baseSample = sampleBlurredBackdrop(samplePoint);

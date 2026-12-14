@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -25,6 +26,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import com.kamyab.liquidglass.theme.LiquidGlassPresets
 import com.kamyab.liquidglass.theme.LiquidGlassTokens
@@ -52,7 +56,11 @@ fun LiquidGlassSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
+    // effectLayer holds a padded crop of the backdrop and carries the RenderEffect.
+    // stageLayer renders it offscreen first. Without that stage, the rounded clip would also
+    // limit which input pixels Skia produces, and samples outside the glass would be empty.
     val backdropRenderLayer = rememberGraphicsLayer()
+    val stageLayer = rememberGraphicsLayer()
     val surfacePosition = remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
     val blurRadiusPx = with(density) { tokens.blurStrength * 34.dp.toPx() }
@@ -60,11 +68,7 @@ fun LiquidGlassSurface(
     val refractionShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createRefractionShader() else null
     }
-    val refractionEffect = remember(refractionShader) {
-        if (refractionShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            createRefractionEffect(refractionShader)
-        } else null
-    }
+    val effectCache = remember { RefractionEffectCache() }
 
     // Independent RuntimeShader brush probe: no backdrop child, no RenderEffect.
     val directProbeShader = remember {
@@ -196,158 +200,162 @@ fun LiquidGlassSurface(
                     ) {
                         drawRect(Color.Cyan)
                     }
-                    refractionShader?.let { shader ->
-                        shader.setFloatUniform("uBackdropSize", size.width, size.height)
-                        shader.setFloatUniform("uSurfaceOrigin", 0f, 0f)
-                        shader.setFloatUniform("uSurfaceSize", size.width, size.height)
-                        shader.setFloatUniform(
-                            "uCornerRadii",
-                            size.minDimension * 0.35f,
-                            size.minDimension * 0.35f,
-                            size.minDimension * 0.35f,
-                            size.minDimension * 0.35f,
+                    if (refractionShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val radius = size.minDimension * 0.35f
+                        // Lens mapping with zero displacement returns the child input unchanged,
+                        // so a cyan result proves this shader can read the synthetic layer.
+                        val uniforms = RefractionUniforms(
+                            sampleMin = Offset(0.5f, 0.5f),
+                            sampleMax = Offset(size.width - 0.5f, size.height - 0.5f),
+                            surfaceOrigin = Offset.Zero,
+                            surfaceSize = size,
+                            cornerRadii = List(4) { radius },
+                            refractionPx = 0f,
+                            edgeBandPx = maxOf(size.minDimension * 0.36f, 12f),
+                            chromaticPx = 0f,
+                            iridescence = 0f,
+                            opticalThickness = 1f,
+                            perimeterLensStrength = 1f,
+                            blurRadiusPx = 0f,
+                            debugMode = 4f,
                         )
-                        shader.setFloatUniform("uRefractionPx", 0f)
-                        shader.setFloatUniform("uEdgeBandPx", maxOf(size.minDimension * 0.36f, 12f))
-                        shader.setFloatUniform("uChromaticPx", 0f)
-                        shader.setFloatUniform("uIridescence", 0f)
-                        shader.setFloatUniform("uOpticalThickness", 1f)
-                        shader.setFloatUniform("uPerimeterLensStrength", 1f)
-                        shader.setFloatUniform("uBlurRadiusPx", 0f)
-                        // Debug mode 1 returns the production shader's raw child input.
-                        // A cyan result proves this shader can read the synthetic layer.
-                        shader.setFloatUniform("uDebugMode", 1f)
-                        shader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
-                    }
-                    backdropRenderLayer.topLeft = IntOffset.Zero
-                    backdropRenderLayer.renderEffect = refractionEffect
-                    drawLayer(backdropRenderLayer)
-                    return@drawBehind
-                }
-
-                // Diagnose whether the real backdrop provider reaches this surface.
-                // Red = no CompositionLocal provider; yellow = provider exists but its
-                // recorded GraphicsLayer has no size; green = a non-empty source layer.
-                if (tokens.opticalDebugMode > 9.5f && tokens.opticalDebugMode < 10.5f) {
-                    when {
-                        backdrop == null -> drawRect(Color.Red)
-                        backdrop.layer.size == IntSize.Zero -> drawRect(Color.Yellow)
-                        else -> drawRect(Color.Green)
+                        backdropRenderLayer.topLeft = IntOffset.Zero
+                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
+                        drawLayer(backdropRenderLayer)
                     }
                     return@drawBehind
                 }
 
                 val sourceLayer = backdrop?.layer
+                val offsetInBackdrop = if (backdrop != null) {
+                    surfacePosition.value - backdrop.positionInRoot
+                } else Offset.Zero
+
+                // Capture check without any RenderEffect. Red = no provider, yellow = empty
+                // layer, otherwise the captured pixels themselves, tinted green.
+                if (tokens.opticalDebugMode > 9.5f && tokens.opticalDebugMode < 10.5f) {
+                    when {
+                        sourceLayer == null -> drawRect(Color.Red)
+                        sourceLayer.size == IntSize.Zero -> drawRect(Color.Yellow)
+                        else -> {
+                            translate(-offsetInBackdrop.x, -offsetInBackdrop.y) {
+                                drawLayer(sourceLayer)
+                            }
+                            drawRect(Color.Green.copy(alpha = 0.35f))
+                        }
+                    }
+                    return@drawBehind
+                }
+
                 if (
-                    sourceLayer != null &&
-                    sourceLayer.size != IntSize.Zero &&
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    sourceLayer == null ||
+                    sourceLayer.size == IntSize.Zero ||
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.S
                 ) {
-                    backdropRenderLayer.record(
-                        density = this,
-                        layoutDirection = layoutDirection,
-                        size = sourceLayer.size,
-                    ) {
+                    return@drawBehind
+                }
+
+                val shortSide = minOf(size.width, size.height)
+                val refractionPx = tokens.refractionStrength * shortSide * 0.24f
+                val chromaticPx = tokens.chromaticAberration * 0.55f
+                // The farthest any sample can land from its output pixel (48px is the Shift probe).
+                val margin = ceil(maxOf(refractionPx, 48f) + blurRadiusPx + chromaticPx + 2f).toInt()
+                val paddedSize = IntSize(
+                    width = size.width.roundToInt() + margin * 2,
+                    height = size.height.roundToInt() + margin * 2,
+                )
+                // Position of the backdrop's top-left corner inside the padded layer.
+                val backdropInLayer = Offset(
+                    x = (margin - offsetInBackdrop.x.roundToInt()).toFloat(),
+                    y = (margin - offsetInBackdrop.y.roundToInt()).toFloat(),
+                )
+
+                backdropRenderLayer.record(
+                    density = this,
+                    layoutDirection = layoutDirection,
+                    size = paddedSize,
+                ) {
+                    translate(backdropInLayer.x, backdropInLayer.y) {
                         drawLayer(sourceLayer)
                     }
+                }
+                backdropRenderLayer.topLeft = IntOffset.Zero
 
-                    // The recorded backdrop is positioned in this surface's local coordinate space.
-                    val backdropOffset = backdrop.positionInRoot - surfacePosition.value
-                    backdropRenderLayer.topLeft = IntOffset(
-                        x = backdropOffset.x.roundToInt(),
-                        y = backdropOffset.y.roundToInt(),
-                    )
-
-                    if (
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        refractionShader != null &&
-                        refractionEffect != null
-                    ) {
-                        // Read the real rounded-corner radii from the supplied Compose Shape.
-                        // Generic paths use the token radius as a documented approximation.
-                        val fallbackRadius = tokens.radius.toPx()
-                            .coerceAtMost(minOf(size.width, size.height) * 0.5f)
-                        val outline = shape.createOutline(size, layoutDirection, this)
-                        val cornerRadii = when (outline) {
-                            is Outline.Rectangle -> floatArrayOf(0f, 0f, 0f, 0f)
-                            is Outline.Rounded -> {
-                                val rr = outline.roundRect
-                                floatArrayOf(
-                                    (rr.topLeftCornerRadius.x + rr.topLeftCornerRadius.y) * 0.5f,
-                                    (rr.topRightCornerRadius.x + rr.topRightCornerRadius.y) * 0.5f,
-                                    (rr.bottomRightCornerRadius.x + rr.bottomRightCornerRadius.y) * 0.5f,
-                                    (rr.bottomLeftCornerRadius.x + rr.bottomLeftCornerRadius.y) * 0.5f,
-                                )
-                            }
-                            is Outline.Generic -> floatArrayOf(
-                                fallbackRadius,
-                                fallbackRadius,
-                                fallbackRadius,
-                                fallbackRadius,
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    refractionShader != null
+                ) {
+                    // Read the real rounded-corner radii from the supplied Compose Shape.
+                    // Generic paths use the token radius as a documented approximation.
+                    val fallbackRadius = tokens.radius.toPx().coerceAtMost(shortSide * 0.5f)
+                    val cornerRadii = when (val outline = shape.createOutline(size, layoutDirection, this)) {
+                        is Outline.Rectangle -> List(4) { 0f }
+                        is Outline.Rounded -> {
+                            val rr = outline.roundRect
+                            listOf(
+                                (rr.topLeftCornerRadius.x + rr.topLeftCornerRadius.y) * 0.5f,
+                                (rr.topRightCornerRadius.x + rr.topRightCornerRadius.y) * 0.5f,
+                                (rr.bottomRightCornerRadius.x + rr.bottomRightCornerRadius.y) * 0.5f,
+                                (rr.bottomLeftCornerRadius.x + rr.bottomLeftCornerRadius.y) * 0.5f,
                             )
                         }
-
-                        val surfaceOrigin = -backdropOffset
-                        val shortSide = minOf(size.width, size.height)
-                        val edgeBandPx = maxOf(shortSide * 0.36f, 12f)
-
-                        refractionShader.setFloatUniform(
-                            "uSurfaceOrigin",
-                            surfaceOrigin.x,
-                            surfaceOrigin.y,
-                        )
-                        refractionShader.setFloatUniform(
-                            "uSurfaceSize",
-                            size.width,
-                            size.height,
-                        )
-
-                        refractionShader.setFloatUniform(
-                            "uBackdropSize",
-                            sourceLayer.size.width.toFloat(),
-                            sourceLayer.size.height.toFloat(),
-                        )
-                        refractionShader.setFloatUniform(
-                            "uCornerRadii",
-                            cornerRadii[0],
-                            cornerRadii[1],
-                            cornerRadii[2],
-                            cornerRadii[3],
-                        )
-                        refractionShader.setFloatUniform(
-                            "uRefractionPx",
-                            tokens.refractionStrength * shortSide * 0.24f,
-                        )
-                        refractionShader.setFloatUniform("uEdgeBandPx", edgeBandPx)
-                        refractionShader.setFloatUniform(
-                            "uChromaticPx",
-                            tokens.chromaticAberration * 0.55f,
-                        )
-                        refractionShader.setFloatUniform("uIridescence", tokens.iridescence)
-                        refractionShader.setFloatUniform("uOpticalThickness", tokens.opticalThickness)
-                        refractionShader.setFloatUniform(
-                            "uPerimeterLensStrength",
-                            tokens.perimeterLensStrength,
-                        )
-                        refractionShader.setFloatUniform("uBlurRadiusPx", blurRadiusPx)
-                        refractionShader.setFloatUniform("uDebugMode", tokens.opticalDebugMode)
-                        refractionShader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
-                        backdropRenderLayer.renderEffect = refractionEffect
-                    } else {
-                        // API 31–32 fallback: blur only; there is no AGSL refraction path.
-                        backdropRenderLayer.renderEffect = if (blurRadiusPx > 0f) {
-                            BlurEffect(
-                                radiusX = blurRadiusPx,
-                                radiusY = blurRadiusPx,
-                                edgeTreatment = TileMode.Decal,
-                            )
-                        } else null
+                        is Outline.Generic -> List(4) { fallbackRadius }
                     }
+
+                    // Clamp to the real backdrop (and the crop we recorded), never to the
+                    // glass silhouette.
+                    val sampleMin = Offset(
+                        x = maxOf(backdropInLayer.x, 0f) + 0.5f,
+                        y = maxOf(backdropInLayer.y, 0f) + 0.5f,
+                    )
+                    val sampleMax = Offset(
+                        x = minOf(backdropInLayer.x + sourceLayer.size.width, paddedSize.width.toFloat()) - 0.5f,
+                        y = minOf(backdropInLayer.y + sourceLayer.size.height, paddedSize.height.toFloat()) - 0.5f,
+                    )
+                    val uniforms = RefractionUniforms(
+                        sampleMin = sampleMin,
+                        sampleMax = sampleMax,
+                        surfaceOrigin = Offset(margin.toFloat(), margin.toFloat()),
+                        surfaceSize = size,
+                        cornerRadii = cornerRadii,
+                        refractionPx = refractionPx,
+                        edgeBandPx = maxOf(shortSide * 0.36f, 12f),
+                        chromaticPx = chromaticPx,
+                        iridescence = tokens.iridescence,
+                        opticalThickness = tokens.opticalThickness,
+                        perimeterLensStrength = tokens.perimeterLensStrength,
+                        blurRadiusPx = blurRadiusPx,
+                        debugMode = tokens.opticalDebugMode,
+                    )
+                    backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
+                } else {
+                    // API 31–32 fallback: blur only; there is no AGSL refraction path.
+                    backdropRenderLayer.renderEffect = if (blurRadiusPx > 0f) {
+                        BlurEffect(
+                            radiusX = blurRadiusPx,
+                            radiusY = blurRadiusPx,
+                            edgeTreatment = TileMode.Clamp,
+                        )
+                    } else null
+                }
+
+                stageLayer.compositingStrategy = CompositingStrategy.Offscreen
+                stageLayer.record(
+                    density = this,
+                    layoutDirection = layoutDirection,
+                    size = paddedSize,
+                ) {
                     drawLayer(backdropRenderLayer)
                 }
+                translate(-margin.toFloat(), -margin.toFloat()) {
+                    drawLayer(stageLayer)
+                }
             }
-            .background(glassFill)
-            .background(innerGloss)
+            .then(
+                if (tokens.opticalDebugMode == 0f) {
+                    Modifier.background(glassFill).background(innerGloss)
+                } else Modifier,
+            )
             .border(tokens.borderWidth, contactRim, shape)
             .padding(1.dp),
         content = content,
@@ -366,10 +374,54 @@ private fun createEffectProbeEffect(
     return effect.asComposeRenderEffect()
 }
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun createRefractionEffect(
-    shader: RuntimeShader,
-): androidx.compose.ui.graphics.RenderEffect {
-    val refraction = PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
-    return refraction.asComposeRenderEffect()
+private data class RefractionUniforms(
+    val sampleMin: Offset,
+    val sampleMax: Offset,
+    val surfaceOrigin: Offset,
+    val surfaceSize: Size,
+    val cornerRadii: List<Float>,
+    val refractionPx: Float,
+    val edgeBandPx: Float,
+    val chromaticPx: Float,
+    val iridescence: Float,
+    val opticalThickness: Float,
+    val perimeterLensStrength: Float,
+    val blurRadiusPx: Float,
+    val debugMode: Float,
+)
+
+/**
+ * Android copies a RuntimeShader's uniforms into the RenderEffect when the effect is created,
+ * so later setFloatUniform calls never reach an existing effect. A new effect is built
+ * whenever any uniform changes, and reused otherwise (for example while scrolling).
+ */
+private class RefractionEffectCache {
+    private var uniforms: RefractionUniforms? = null
+    private var effect: androidx.compose.ui.graphics.RenderEffect? = null
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun get(shader: RuntimeShader, next: RefractionUniforms): androidx.compose.ui.graphics.RenderEffect {
+        effect?.let { if (next == uniforms) return it }
+        shader.setFloatUniform("uSampleMin", next.sampleMin.x, next.sampleMin.y)
+        shader.setFloatUniform("uSampleMax", next.sampleMax.x, next.sampleMax.y)
+        shader.setFloatUniform("uSurfaceOrigin", next.surfaceOrigin.x, next.surfaceOrigin.y)
+        shader.setFloatUniform("uSurfaceSize", next.surfaceSize.width, next.surfaceSize.height)
+        val radii = next.cornerRadii
+        shader.setFloatUniform("uCornerRadii", radii[0], radii[1], radii[2], radii[3])
+        shader.setFloatUniform("uRefractionPx", next.refractionPx)
+        shader.setFloatUniform("uEdgeBandPx", next.edgeBandPx)
+        shader.setFloatUniform("uChromaticPx", next.chromaticPx)
+        shader.setFloatUniform("uIridescence", next.iridescence)
+        shader.setFloatUniform("uOpticalThickness", next.opticalThickness)
+        shader.setFloatUniform("uPerimeterLensStrength", next.perimeterLensStrength)
+        shader.setFloatUniform("uBlurRadiusPx", next.blurRadiusPx)
+        shader.setFloatUniform("uDebugMode", next.debugMode)
+        shader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
+        return PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
+            .asComposeRenderEffect()
+            .also {
+                uniforms = next
+                effect = it
+            }
+    }
 }

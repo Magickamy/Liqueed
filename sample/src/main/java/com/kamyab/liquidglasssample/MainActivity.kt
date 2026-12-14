@@ -228,7 +228,7 @@ private fun DeviceTestScreen() {
             }
             Text(
                 when (debugMode) {
-                    "Raw" -> "Raw backdrop sampling — no refraction or blur"
+                    "Raw" -> "Raw backdrop with rotated colours — lines must stay aligned; magenta = no pixels"
                     "Blur" -> "Blur kernel only — refraction disabled"
                     "Shift" -> "Known 48px+ horizontal sample shift — pipeline check"
                     "Lens" -> "Lens coordinate mapping only — no lighting or tint"
@@ -237,7 +237,7 @@ private fun DeviceTestScreen() {
                     "Shader" -> "Production optical RuntimeShader probe through RenderEffect"
                     "FX" -> "Synthetic cyan layer -> simple AGSL RenderEffect; magenta means applied"
                     "Core" -> "Synthetic cyan layer -> production shader raw sample; cyan means child sampling works"
-                    "Layer" -> "Real backdrop availability: red = missing provider, yellow = empty layer, green = non-empty layer"
+                    "Layer" -> "Captured pixels without shaders, tinted green; red = no provider, yellow = empty layer"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
@@ -332,7 +332,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha10 · Optical engine test",
+                "Liqueed · 0.5.0-alpha11 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
