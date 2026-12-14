@@ -2,14 +2,6 @@ name: Emulator render tests
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/optical-material-v05]
-    paths:
-      - "sample/**"
-      - "liquidglass/**"
-      - "ci/**"
-      - "*.gradle.kts"
-      - ".github/workflows/emulator.yml"
   pull_request:
     branches: [main]
     paths:
