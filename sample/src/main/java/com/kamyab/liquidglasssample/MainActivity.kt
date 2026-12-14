@@ -80,6 +80,7 @@ private fun DeviceTestScreen() {
     var chromatic by remember { mutableFloatStateOf(0.20f) }
     var iridescence by remember { mutableFloatStateOf(0.54f) }
     var thickness by remember { mutableFloatStateOf(0.96f) }
+    var perimeterLens by remember { mutableFloatStateOf(1.0f) }
     var enabled by remember { mutableStateOf(true) }
 
     val presets = listOf(
@@ -95,6 +96,7 @@ private fun DeviceTestScreen() {
         chromaticAberration = chromatic,
         iridescence = iridescence,
         opticalThickness = thickness,
+        perimeterLensStrength = perimeterLens,
     )
 
     LiquidGlassBackdrop(
@@ -217,6 +219,7 @@ private fun DeviceTestScreen() {
             OpticalSlider("Edge dispersion", chromatic, { chromatic = it }, enabled, tokens)
             OpticalSlider("Internal reflections", iridescence, { iridescence = it }, enabled, tokens)
             OpticalSlider("Optical thickness", thickness, { thickness = it }, enabled, tokens)
+            OpticalSlider("Perimeter lens", perimeterLens, { perimeterLens = it }, enabled, tokens)
 
             LiquidGlassSurface(
                 Modifier.fillMaxWidth(),
@@ -251,6 +254,7 @@ private fun DeviceTestScreen() {
                     chromatic = 0.20f
                     iridescence = 0.54f
                     thickness = 0.96f
+                    perimeterLens = 1.0f
                     enabled = true
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -280,6 +284,7 @@ private fun VoiceCapsulePreview(tokens: LiquidGlassTokens) {
         surfaceAlpha = 0.08f,
         blurStrength = 0.025f,
         opticalThickness = (tokens.opticalThickness * 1.08f).coerceIn(0f, 1f),
+        perimeterLensStrength = tokens.perimeterLensStrength,
     )
     LiquidGlassSurface(
         Modifier.fillMaxWidth().height(100.dp),
