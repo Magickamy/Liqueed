@@ -104,6 +104,7 @@ private fun DeviceTestScreen() {
             "Blur" -> 2f
             "Shift" -> 3f
             "Lens" -> 4f
+            "Probe" -> 5f
             else -> 0f
         },
     )
@@ -196,7 +197,7 @@ private fun DeviceTestScreen() {
 
             SectionLabel("RENDERER DIAGNOSTICS")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("Material", "Raw", "Blur", "Shift", "Lens").forEach { mode ->
+                listOf("Material", "Raw", "Blur", "Shift", "Lens", "Probe").forEach { mode ->
                     LiquidGlassPill(
                         Modifier.weight(1f).heightIn(min = 42.dp).clickable { debugMode = mode },
                         tokens = if (debugMode == mode) LiquidGlassPresets.Clear else LiquidGlassPresets.Frosted,
@@ -218,6 +219,7 @@ private fun DeviceTestScreen() {
                     "Blur" -> "Blur kernel only — refraction disabled"
                     "Shift" -> "Known 48px+ horizontal sample shift — pipeline check"
                     "Lens" -> "Lens coordinate mapping only — no lighting or tint"
+                    "Probe" -> "Solid magenta output — confirms RuntimeShader is attached"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
