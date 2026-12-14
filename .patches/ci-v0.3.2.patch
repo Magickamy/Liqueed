@@ -1,0 +1,659 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index f858bafc4e44178406f551547e50c9c5a0e80cb904ea6ac0e76d455c74a4a28c..0fac0ef62e44f5a159ae3be195e2e27c3b4243452721498bad8c272b8dc431bc 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,13 @@
+ # Changelog
+ 
++## 0.3.0-alpha01 — Host-owned backdrop prototype
++
++- Added `LiquidGlassBackdrop` to capture a host-supplied Compose background in a reusable graphics layer.
++- Glass surfaces now replay a blurred copy of that background on Android 12 (API 31) and later.
++- Kept the translucent renderer as a fallback on Android 8–11 and when no provider is present.
++- Updated the sample with layered color shapes so backdrop blur is visible and testable.
++- Documented capture boundaries and the remaining lack of physical refraction.
++
+ ## 0.2.0 — Renderer and build foundation
+ 
+ - Reworked the glass surface gradients to scale with the component bounds instead of fixed pixel coordinates.
+diff --git a/README.md b/README.md
+index a93ec4f2d0933ed186bddede5ea6e9dd6160088fb8c98bd916ae2c4f5a2973ab..7df4ef9785160b32cc15ee32a9cb57d4dceae035bd3719728b392c80cd8035f6 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ A reusable Liquid Glass-inspired component library for Android, built with Kotlin and Jetpack Compose.
+ 
+-> **Current renderer status:** Liqueed currently draws layered translucent surfaces, specular highlights, edge strokes and shadows. It does **not** capture the app window, blur arbitrary content behind a surface, or perform physically accurate backdrop refraction. The `blurStrength` and `refractionStrength` values are design hints for the current renderer.
++> **Renderer status (0.3.0-alpha01):** `LiquidGlassBackdrop` records the background content explicitly supplied by the host app. `LiquidGlassSurface` replays a blurred copy of that content on Android 12 (API 31) and later. Android 8–11 keep the translucent gradient/edge-highlight fallback. The provider does not capture the whole app window or unrelated sibling content, and `refractionStrength` does not yet perform physical pixel displacement.
+ 
+ ## Modules
+ 
+@@ -44,19 +44,31 @@ dependencies {
+ }
+ ```
+ 
+-Example:
++Wrap a host-owned background and the glass content in `LiquidGlassBackdrop`:
+ 
+ ```kotlin
+-LiquidGlassCard(
+-    modifier = Modifier.fillMaxWidth(),
+-    tokens = LiquidGlassPresets.Aurora,
++LiquidGlassBackdrop(
++    modifier = Modifier.fillMaxSize(),
++    background = {
++        AppBackground() // Gradients, images and Compose content are supported.
++    },
+ ) {
+-    Text("Hello glass")
++    LiquidGlassCard(
++        modifier = Modifier.fillMaxWidth(),
++        tokens = LiquidGlassPresets.Aurora,
++    ) {
++        Text("Hello glass")
++    }
+ }
+ ```
+ 
++`LiquidGlassSurface` and the higher-level components automatically use the nearest backdrop provider. The normalized `blurStrength` token maps to a maximum blur radius of 24.dp on API 31+. Without a provider, or on API 26–30, components use the existing translucent fallback.
++
++The provider captures only its `background` slot. It does not sample arbitrary content outside that slot or the host window. Physical refraction/displacement is not implemented yet.
++
+ ## Components
+ 
++- `LiquidGlassBackdrop`
+ - `LiquidGlassSurface`
+ - `LiquidGlassCard`
+ - `LiquidGlassButton`
+@@ -81,10 +93,7 @@ GitHub Actions builds the sample and library and runs JVM unit tests on pushes a
+ 
+ ## Roadmap
+ 
+-1. Stabilize the Compose API and automated build.
+-2. Add device-level visual tests and accessibility coverage.
+-3. Prototype a separate Android 13+ shader renderer with graceful fallbacks.
+-4. Evaluate true backdrop capture/refraction approaches and their performance costs before exposing them as a stable API.
++See [ROADMAP.md](ROADMAP.md).
+ 
+ ## License
+ 
+diff --git a/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassBackdrop.kt b/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassBackdrop.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000000000000000000000000000..0168afc6d884c42b6d6ae77847cbd9111178c862c2f5c3cfceea052176e765b6
+--- /dev/null
++++ b/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassBackdrop.kt
+@@ -0,0 +1,91 @@
++package com.kamyab.liquidglass.core
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.layer.GraphicsLayer
++import androidx.compose.ui.graphics.layer.drawLayer
++import androidx.compose.ui.graphics.rememberGraphicsLayer
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.unit.IntSize
++import kotlin.math.roundToInt
++
++@Stable
++internal class LiquidGlassBackdropState(
++    val layer: GraphicsLayer,
++) {
++    var positionInRoot by mutableStateOf(Offset.Zero)
++        internal set
++}
++
++internal val LocalLiquidGlassBackdrop = compositionLocalOf<LiquidGlassBackdropState?> { null }
++
++/**
++ * Provides an explicitly owned background that [LiquidGlassSurface] components can sample.
++ *
++ * The background slot is recorded once into a Compose graphics layer. Glass surfaces declared
++ * in the content slot can replay that layer through a rounded clip and apply blur on Android 12+
++ * devices. Only content drawn by the background slot is available; this does not capture sibling
++ * composables, Android Views outside this slot, or the host window.
++ *
++ * Keep the background slot visually behind the glass content. Use a size-constrained modifier
++ * such as `Modifier.fillMaxSize()` when the backdrop should cover the full screen.
++ */
++@Composable
++fun LiquidGlassBackdrop(
++    modifier: Modifier = Modifier,
++    background: @Composable BoxScope.() -> Unit,
++    content: @Composable BoxScope.() -> Unit,
++) {
++    val backdropLayer = rememberGraphicsLayer()
++    val backdropState = remember(backdropLayer) { LiquidGlassBackdropState(backdropLayer) }
++
++    Box(
++        modifier = modifier.onGloballyPositioned {
++            backdropState.positionInRoot = it.positionInRoot()
++        },
++    ) {
++        Box(
++            modifier = Modifier
++                .fillMaxSize()
++                .drawWithContent {
++                    val captureSize = IntSize(
++                        width = size.width.roundToInt(),
++                        height = size.height.roundToInt(),
++                    )
++                    if (captureSize.width > 0 && captureSize.height > 0) {
++                        backdropLayer.record(
++                            density = this,
++                            layoutDirection = layoutDirection,
++                            size = captureSize,
++                        ) {
++                            this@drawWithContent.drawContent()
++                        }
++                        drawLayer(backdropLayer)
++                    } else {
++                        drawContent()
++                    }
++                },
++            content = background,
++        )
++
++        CompositionLocalProvider(LocalLiquidGlassBackdrop provides backdropState) {
++            Box(
++                modifier = Modifier.fillMaxSize(),
++                content = content,
++            )
++        }
++    }
++}
+diff --git a/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassSurface.kt b/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassSurface.kt
+index ccddf775e9da7c72e6adecae1495f9b1caf964b4b8ccf55cd86f40db5475ece1..ecfa3f6df58498c09439e15a3f6b48a0df894b37fe3316ffa98b594939b6cf97 100644
+--- a/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassSurface.kt
++++ b/liquidglass/src/main/java/com/kamyab/liquidglass/core/LiquidGlassSurface.kt
+@@ -1,28 +1,43 @@
+ package com.kamyab.liquidglass.core
+ 
++import android.os.Build
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.BoxScope
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawBehind
+ import androidx.compose.ui.draw.shadow
+ import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.BlurEffect
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.TileMode
++import androidx.compose.ui.graphics.layer.drawLayer
++import androidx.compose.ui.graphics.rememberGraphicsLayer
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.IntSize
+ import androidx.compose.ui.unit.dp
++import kotlin.math.roundToInt
+ import com.kamyab.liquidglass.theme.LiquidGlassPresets
+ import com.kamyab.liquidglass.theme.LiquidGlassTokens
+ 
+ /**
+- * Draws a layered glass-like surface using translucent color, edge highlights and shading.
++ * Draws a glass surface with layered tint, edge highlights and shading.
+  *
+- * Important: this composable does not capture or blur pixels behind itself. For a true
+- * backdrop effect, the host app must provide an appropriately blurred/backdrop-rendered layer.
+- * `refractionStrength` is currently a visual design token, not physical pixel refraction.
++ * When used inside [LiquidGlassBackdrop], this surface also draws a blurred copy of the
++ * provider's background on Android 12 and above. On older Android versions it keeps the
++ * translucent renderer as a fallback. The effect only samples the provider's background slot;
++ * it does not capture arbitrary app-window content. `refractionStrength` remains a visual hint
++ * and does not perform physical pixel displacement.
+  */
+ @Composable
+ fun LiquidGlassSurface(
+@@ -31,6 +46,10 @@ fun LiquidGlassSurface(
+     tokens: LiquidGlassTokens = LiquidGlassPresets.Frosted,
+     content: @Composable BoxScope.() -> Unit,
+ ) {
++    val backdrop = LocalLiquidGlassBackdrop.current
++    val backdropRenderLayer = rememberGraphicsLayer()
++    val surfacePosition = remember { mutableStateOf(Offset.Zero) }
++
+     val tintAlpha = (tokens.surfaceAlpha + tokens.blurStrength * 0.12f).coerceIn(0f, 1f)
+     val edgeAlpha = (0.34f + tokens.refractionStrength * 0.24f).coerceIn(0f, 1f)
+ 
+@@ -58,6 +77,7 @@ fun LiquidGlassSurface(
+ 
+     Box(
+         modifier = modifier
++            .onGloballyPositioned { surfacePosition.value = it.positionInRoot() }
+             .shadow(
+                 elevation = tokens.elevation,
+                 shape = shape,
+@@ -65,6 +85,37 @@ fun LiquidGlassSurface(
+                 spotColor = tokens.shadow,
+             )
+             .clip(shape)
++            .drawBehind {
++                val sourceLayer = backdrop?.layer
++                if (
++                    sourceLayer != null &&
++                    sourceLayer.size != IntSize.Zero &&
++                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
++                    tokens.blurStrength > 0f
++                ) {
++                    backdropRenderLayer.record(
++                        density = this,
++                        layoutDirection = layoutDirection,
++                        size = sourceLayer.size,
++                    ) {
++                        drawLayer(sourceLayer)
++                    }
++
++                    val blurRadius = tokens.blurStrength * 24.dp.toPx()
++                    backdropRenderLayer.renderEffect = BlurEffect(
++                        radiusX = blurRadius,
++                        radiusY = blurRadius,
++                        edgeTreatment = TileMode.Decal,
++                    )
++
++                    val backdropOffset = backdrop.positionInRoot - surfacePosition.value
++                    backdropRenderLayer.topLeft = IntOffset(
++                        x = backdropOffset.x.roundToInt(),
++                        y = backdropOffset.y.roundToInt(),
++                    )
++                    drawLayer(backdropRenderLayer)
++                }
++            }
+             .background(glassFill)
+             .background(
+                 Brush.verticalGradient(
+diff --git a/liquidglass/src/main/java/com/kamyab/liquidglass/theme/LiquidGlassTokens.kt b/liquidglass/src/main/java/com/kamyab/liquidglass/theme/LiquidGlassTokens.kt
+index e030c4453570ce5252922ae2c71d49a5541a7ed7666952b98c9fec208bd93e22..926a99e70922929aa6ed3db108914efecb42ccc0ffae9fe90d8f742aaf3195be 100644
+--- a/liquidglass/src/main/java/com/kamyab/liquidglass/theme/LiquidGlassTokens.kt
++++ b/liquidglass/src/main/java/com/kamyab/liquidglass/theme/LiquidGlassTokens.kt
+@@ -7,8 +7,10 @@ import androidx.compose.ui.unit.dp
+ /**
+  * Design tokens shared by Liqueed components.
+  *
+- * Strength values are normalized hints for the current renderer. They do not guarantee
+- * real-time backdrop blur or physically accurate refraction.
++ * `blurStrength` is normalized from 0 to 1. Inside [com.kamyab.liquidglass.core.LiquidGlassBackdrop],
++ * it controls backdrop blur up to 24.dp on Android 12+; without a provider or on older devices,
++ * the library falls back to its translucent renderer. `refractionStrength` still influences
++ * edge styling only and does not perform physical pixel displacement.
+  */
+ data class LiquidGlassTokens(
+     val tint: Color = Color(0xFFB9D7FF),
+diff --git a/sample/build.gradle.kts b/sample/build.gradle.kts
+index 4743c65d8a514353aae334aa14a57cf8c75ba9a183e836d8ee9583b908572c2c..0b8579c91b442c5b3f01524c3a9fc9ce00c3784d394e864609485fd4f267ee6f 100644
+--- a/sample/build.gradle.kts
++++ b/sample/build.gradle.kts
+@@ -7,7 +7,7 @@ plugins {
+ android {
+     namespace = "com.kamyab.liquidglasssample"
+     compileSdk = 35
+-    defaultConfig { applicationId = "com.kamyab.liquidglasssample"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1.0" }
++    defaultConfig { applicationId = "com.kamyab.liquidglasssample"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.3.0-alpha01" }
+     buildFeatures { compose = true }
+     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+ }
+diff --git a/sample/src/main/java/com/kamyab/liquidglasssample/MainActivity.kt b/sample/src/main/java/com/kamyab/liquidglasssample/MainActivity.kt
+index fd1f29c6c54ea63acbe084176fb839c92d130179c08165ca2267973a6071bd11..798e84282d0e0fccb1ab8af74f398fa0b92fa60859f0daa9cae2736eb316f898 100644
+--- a/sample/src/main/java/com/kamyab/liquidglasssample/MainActivity.kt
++++ b/sample/src/main/java/com/kamyab/liquidglasssample/MainActivity.kt
+@@ -6,14 +6,18 @@ import androidx.activity.compose.setContent
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material3.MaterialTheme
+@@ -37,6 +41,7 @@ import com.kamyab.liquidglass.components.LiquidGlassNavigationBar
+ import com.kamyab.liquidglass.components.LiquidGlassPill
+ import com.kamyab.liquidglass.components.LiquidGlassSlider
+ import com.kamyab.liquidglass.components.LiquidGlassSwitch
++import com.kamyab.liquidglass.core.LiquidGlassBackdrop
+ import com.kamyab.liquidglass.core.LiquidGlassSurface
+ import com.kamyab.liquidglass.theme.LiquidGlassPresets
+ import com.kamyab.liquidglass.theme.LiquidGlassTokens
+@@ -68,150 +73,185 @@ private fun DemoScreen() {
+         surfaceAlpha = intensity,
+     )
+ 
+-    Column(
+-        modifier = Modifier
+-            .fillMaxSize()
+-            .background(
+-                Brush.linearGradient(
+-                    listOf(
+-                        Color(0xFF081323),
+-                        Color(0xFF1E4264),
+-                        Color(0xFF51416D),
+-                        Color(0xFF111B30),
+-                    )
+-                )
+-            )
+-            .verticalScroll(rememberScrollState())
+-            .padding(horizontal = 22.dp, vertical = 28.dp),
+-        verticalArrangement = Arrangement.spacedBy(18.dp),
+-        horizontalAlignment = Alignment.CenterHorizontally,
++    LiquidGlassBackdrop(
++        modifier = Modifier.fillMaxSize(),
++        background = { ShowcaseBackground() },
+     ) {
+-        Text(
+-            text = "LIQUEED",
+-            color = Color.White,
+-            fontSize = 14.sp,
+-            fontWeight = FontWeight.Bold,
+-            letterSpacing = 5.sp,
+-        )
+-        Text(
+-            text = "Liquid Glass for Jetpack Compose",
+-            color = Color.White.copy(alpha = 0.72f),
+-            fontSize = 14.sp,
+-        )
+-
+-        LiquidGlassCard(
+-            modifier = Modifier.fillMaxWidth(),
+-            tokens = activeTokens,
++        Column(
++            modifier = Modifier
++                .fillMaxSize()
++                .verticalScroll(rememberScrollState())
++                .padding(horizontal = 22.dp, vertical = 28.dp),
++            verticalArrangement = Arrangement.spacedBy(18.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+-                Text(
+-                    "A softer kind of interface",
+-                    color = Color.White,
+-                    fontSize = 19.sp,
+-                    fontWeight = FontWeight.SemiBold,
+-                )
+-                Text(
+-                    "Layered translucency, edge lighting and responsive controls.",
+-                    color = Color.White.copy(alpha = 0.76f),
+-                    fontSize = 13.sp,
+-                )
+-                Spacer(Modifier.height(4.dp))
+-                Row(
+-                    modifier = Modifier.fillMaxWidth(),
+-                    horizontalArrangement = Arrangement.SpaceBetween,
+-                    verticalAlignment = Alignment.CenterVertically,
+-                ) {
+-                    Text("Preview action", color = Color.White.copy(alpha = 0.78f))
+-                    LiquidGlassButton(
+-                        onClick = { enabled = !enabled },
+-                        enabled = enabled,
+-                        contentDescription = "Toggle preview state",
+-                        tokens = activeTokens,
++            Text(
++                text = "LIQUEED",
++                color = Color.White,
++                fontSize = 14.sp,
++                fontWeight = FontWeight.Bold,
++                letterSpacing = 5.sp,
++            )
++            Text(
++                text = "Liquid Glass for Jetpack Compose",
++                color = Color.White.copy(alpha = 0.72f),
++                fontSize = 14.sp,
++            )
++
++            LiquidGlassCard(
++                modifier = Modifier.fillMaxWidth(),
++                tokens = activeTokens,
++            ) {
++                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
++                    Text(
++                        "A softer kind of interface",
++                        color = Color.White,
++                        fontSize = 19.sp,
++                        fontWeight = FontWeight.SemiBold,
++                    )
++                    Text(
++                        "Layered translucency, edge lighting and responsive controls.",
++                        color = Color.White.copy(alpha = 0.76f),
++                        fontSize = 13.sp,
++                    )
++                    Spacer(Modifier.height(4.dp))
++                    Row(
++                        modifier = Modifier.fillMaxWidth(),
++                        horizontalArrangement = Arrangement.SpaceBetween,
++                        verticalAlignment = Alignment.CenterVertically,
+                     ) {
+-                        Text("↗", color = Color.White, fontSize = 18.sp)
++                        Text("Preview action", color = Color.White.copy(alpha = 0.78f))
++                        LiquidGlassButton(
++                            onClick = { enabled = !enabled },
++                            enabled = enabled,
++                            contentDescription = "Toggle preview state",
++                            tokens = activeTokens,
++                        ) {
++                            Text("↗", color = Color.White, fontSize = 18.sp)
++                        }
+                     }
+                 }
+             }
+-        }
+ 
+-        Text(
+-            "PRESETS",
+-            modifier = Modifier.fillMaxWidth(),
+-            color = Color.White.copy(alpha = 0.65f),
+-            fontSize = 11.sp,
+-            fontWeight = FontWeight.Bold,
+-            letterSpacing = 2.sp,
+-        )
+-        Row(
+-            modifier = Modifier.fillMaxWidth(),
+-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+-        ) {
+-            presets.forEach { (name, tokens) ->
+-                LiquidGlassPill(
+-                    modifier = Modifier.weight(1f).clickable { selectedPreset = name },
+-                    tokens = tokens,
+-                ) {
+-                    Text(
+-                        text = name,
+-                        color = Color.White,
+-                        fontSize = 11.sp,
+-                        fontWeight = if (selectedPreset == name) FontWeight.Bold else FontWeight.Normal,
+-                    )
++            Text(
++                "PRESETS",
++                modifier = Modifier.fillMaxWidth(),
++                color = Color.White.copy(alpha = 0.65f),
++                fontSize = 11.sp,
++                fontWeight = FontWeight.Bold,
++                letterSpacing = 2.sp,
++            )
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                horizontalArrangement = Arrangement.spacedBy(8.dp),
++            ) {
++                presets.forEach { (name, tokens) ->
++                    LiquidGlassPill(
++                        modifier = Modifier.weight(1f).clickable { selectedPreset = name },
++                        tokens = tokens,
++                    ) {
++                        Text(
++                            text = name,
++                            color = Color.White,
++                            fontSize = 11.sp,
++                            fontWeight = if (selectedPreset == name) FontWeight.Bold else FontWeight.Normal,
++                        )
++                    }
+                 }
+             }
+-        }
+ 
+-        LiquidGlassSwitch(
+-            checked = enabled,
+-            onCheckedChange = { enabled = it },
+-            label = "Interactive controls",
+-            modifier = Modifier.fillMaxWidth(),
+-            tokens = activeTokens,
+-        )
++            LiquidGlassSwitch(
++                checked = enabled,
++                onCheckedChange = { enabled = it },
++                label = "Interactive controls",
++                modifier = Modifier.fillMaxWidth(),
++                tokens = activeTokens,
++            )
+ 
+-        LiquidGlassSlider(
+-            value = intensity,
+-            onValueChange = { intensity = it },
+-            label = "Surface opacity · ${(intensity * 100).toInt()}%",
+-            valueRange = 0.05f..0.65f,
+-            enabled = enabled,
+-            modifier = Modifier.fillMaxWidth(),
+-            tokens = activeTokens,
+-        )
++            LiquidGlassSlider(
++                value = intensity,
++                onValueChange = { intensity = it },
++                label = "Surface opacity · ${(intensity * 100).toInt()}%",
++                valueRange = 0.05f..0.65f,
++                enabled = enabled,
++                modifier = Modifier.fillMaxWidth(),
++                tokens = activeTokens,
++            )
+ 
+-        LiquidGlassSurface(
+-            modifier = Modifier.fillMaxWidth(),
+-            shape = RoundedCornerShape(26.dp),
+-            tokens = LiquidGlassPresets.Clear,
+-        ) {
+-            Column(
+-                modifier = Modifier.padding(18.dp),
+-                verticalArrangement = Arrangement.spacedBy(6.dp),
++            LiquidGlassSurface(
++                modifier = Modifier.fillMaxWidth(),
++                shape = RoundedCornerShape(26.dp),
++                tokens = LiquidGlassPresets.Clear,
+             ) {
+-                Text("Renderer status", color = Color.White, fontWeight = FontWeight.SemiBold)
+-                Text(
+-                    "Layered glass renderer · backdrop sampling not enabled",
+-                    color = Color.White.copy(alpha = 0.72f),
+-                    fontSize = 12.sp,
+-                )
++                Column(
++                    modifier = Modifier.padding(18.dp),
++                    verticalArrangement = Arrangement.spacedBy(6.dp),
++                ) {
++                    Text("Renderer status", color = Color.White, fontWeight = FontWeight.SemiBold)
++                    Text(
++                        "Host-captured backdrop · native blur on Android 12+",
++                        color = Color.White.copy(alpha = 0.72f),
++                        fontSize = 12.sp,
++                    )
++                }
+             }
+-        }
+ 
+-        LiquidGlassNavigationBar {
+-            Row(
+-                modifier = Modifier.fillMaxWidth(),
+-                horizontalArrangement = Arrangement.SpaceEvenly,
+-            ) {
+-                Text("Home", color = Color.White, fontWeight = FontWeight.SemiBold)
+-                Text("Explore", color = Color.White.copy(alpha = 0.72f))
+-                Text("Profile", color = Color.White.copy(alpha = 0.72f))
++            LiquidGlassNavigationBar {
++                Row(
++                    modifier = Modifier.fillMaxWidth(),
++                    horizontalArrangement = Arrangement.SpaceEvenly,
++                ) {
++                    Text("Home", color = Color.White, fontWeight = FontWeight.SemiBold)
++                    Text("Explore", color = Color.White.copy(alpha = 0.72f))
++                    Text("Profile", color = Color.White.copy(alpha = 0.72f))
++                }
+             }
++
++            Text(
++                "Liqueed · 0.3.0-alpha01",
++                color = Color.White.copy(alpha = 0.42f),
++                fontSize = 10.sp,
++            )
+         }
++    }
++}
+ 
+-        Text(
+-            "Liqueed · 0.2.0 preview",
+-            color = Color.White.copy(alpha = 0.42f),
+-            fontSize = 10.sp,
++@Composable
++private fun ShowcaseBackground() {
++    Box(
++        modifier = Modifier
++            .fillMaxSize()
++            .background(
++                Brush.linearGradient(
++                    listOf(
++                        Color(0xFF081323),
++                        Color(0xFF1E4264),
++                        Color(0xFF51416D),
++                        Color(0xFF111B30),
++                    )
++                )
++            ),
++    ) {
++        Box(
++            modifier = Modifier
++                .align(Alignment.TopEnd)
++                .offset(x = 54.dp, y = 74.dp)
++                .size(250.dp)
++                .background(Color(0xFF59C7D9).copy(alpha = 0.72f), CircleShape),
++        )
++        Box(
++            modifier = Modifier
++                .align(Alignment.BottomStart)
++                .offset(x = (-92).dp, y = (-84).dp)
++                .size(300.dp)
++                .background(Color(0xFF9874E8).copy(alpha = 0.78f), CircleShape),
++        )
++        Box(
++            modifier = Modifier
++                .align(Alignment.CenterEnd)
++                .offset(x = 68.dp, y = 250.dp)
++                .size(150.dp)
++                .background(Color(0xFFFFB45C).copy(alpha = 0.64f), CircleShape),
+         )
+     }
+ }
