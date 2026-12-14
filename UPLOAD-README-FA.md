@@ -1,20 +1,20 @@
-# Liqueed 0.2.1 — CI SHA-256 fix
+# راهنمای Liqueed Auto-Patch v0.2.3
 
-این بسته فقط فایل workflow را اصلاح می‌کند؛ فایل‌های Kotlin یا تنظیمات ماژول‌ها تغییر نکرده‌اند.
+این بسته سه تغییر را با GitHub Actions اعمال می‌کند:
 
-## فایل جایگزین
+1. تغییر `actions/setup-java` به نسخه 6، `android-actions/setup-android` به نسخه 4 و `gradle/actions/setup-gradle` به نسخه 6 در Workflow اصلی Android CI.
+2. اصلاح import مربوط به `Modifier.graphicsLayer` در `LiquidGlassButton.kt`؛ مسیر درست در Jetpack Compose برابر `androidx.compose.ui.graphics.graphicsLayer` است.
+3. بهبود Workflow اعمال پچ تا در اجرای دستی، اگر فیلد `patch_file` خالی باشد، جدیدترین فایل `.patch` داخل پوشه `.patches/` را خودکار انتخاب کند.
 
-فایل داخل بسته را دقیقاً در این مسیر از مخزن جایگزین کنید:
+## روش اجرا
 
-`.github/workflows/android.yml`
+1. فایل `.patches/ci-v0.2.3.patch` را در همین مسیر مخزن بارگذاری و Commit کنید.
+2. از تب Actions، Workflow با نام `Apply repository patch` را با `Run workflow` اجرا کنید.
+3. فیلد `Patch file` را خالی بگذارید تا جدیدترین پچ انتخاب شود؛ یا مسیر `.patches/ci-v0.2.3.patch` را وارد کنید.
+4. Workflow پچ را بررسی و اعمال می‌کند، سپس Build و Unit Test را اجرا می‌کند. فقط در صورت موفقیت همهٔ مراحل، تغییرات را Commit و Push می‌کند.
 
-تغییر اصلی: ارتقای `actions/checkout` از نسخهٔ 4 به نسخهٔ 7. نسخهٔ جدید تشخیص قالب SHA-256 مخزن و مقداردهی درست Git را پشتیبانی می‌کند.
+مجوز `Settings > Actions > General > Workflow permissions > Read and write permissions` باید فعال باشد.
 
-## بارگذاری در GitHub
+## نکتهٔ مهم
 
-1. فایل ZIP را استخراج کنید.
-2. فایل `.github/workflows/android.yml` را در همان مسیر مخزن قرار دهید و فایل قبلی را جایگزین کنید.
-3. تغییر را با پیام `ci: support SHA-256 repository checkout` ثبت کنید.
-4. پس از Push، از زبانهٔ Actions اجرای تازهٔ Android CI را بررسی کنید.
-
-نکته: در ویندوز نمایش پوشه‌های مخفی را فعال کنید تا پوشهٔ `.github` را ببینید.
+اگر Build باز هم شکست بخورد، هیچ Commit نهایی انجام نمی‌شود. گزارش کامل در همان اجرای GitHub Actions قابل مشاهده است.
