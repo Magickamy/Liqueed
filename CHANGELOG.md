@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-alpha04 — Renderer diagnostic build
+
+- Added raw-backdrop, blur-only, fixed-shift and lens-only AGSL diagnostic passes.
+- Added a device-test selector so the backdrop input path can be validated independently from the optical model.
+- Kept the app UI and Compose integration in Kotlin; language migration is not indicated unless the diagnostic confirms a platform rendering limitation.
+
+
 ## 0.5.0-alpha03 — Shape-aware optical material prototype
 
 - Reworked the shared AGSL material around a per-surface perimeter distance/normal field.
