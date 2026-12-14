@@ -6,9 +6,22 @@ set -uo pipefail
 if (( $# < 1 )); then echo "usage: emulator-tests.sh <liquidglass|sample>" >&2; exit 64; fi
 module="$1"
 case "$module" in
-  liquidglass) task=:liquidglass:connectedDebugAndroidTest ;;
-  sample) task=:sample:connectedDebugAndroidTest ;;
-  *) echo "Unsupported module: $module" >&2; exit 64 ;;
+  liquidglass)
+    tasks=(:liquidglass:connectedDebugAndroidTest)
+    collect_screenshots=false
+    ;;
+  sample)
+    tasks=(:sample:connectedDebugAndroidTest)
+    collect_screenshots=true
+    ;;
+  all)
+    tasks=(:liquidglass:connectedDebugAndroidTest :sample:connectedDebugAndroidTest)
+    collect_screenshots=true
+    ;;
+  *)
+    echo "Unsupported module: $module (use liquidglass, sample, or all)" >&2
+    exit 64
+    ;;
 esac
 
 ANDROID_SERIAL="$(printenv ANDROID_SERIAL 2>/dev/null || true)"
@@ -55,8 +68,8 @@ if ! adb_t shell mkdir -p "$SHOTS" >/dev/null 2>&1; then
   exit 70
 fi
 
-echo "Running $task (max $TEST_TIMEOUT seconds)..."
-setsid timeout --foreground --signal=TERM --kill-after=10s "$TEST_TIMEOUT"s gradle --no-daemon "$task" >"$LOG" 2>&1 &
+echo "Running ${tasks[*]} (max $TEST_TIMEOUT seconds)..."
+setsid timeout --foreground --signal=TERM --kill-after=10s "$TEST_TIMEOUT"s gradle --no-daemon "${tasks[@]}" >"$LOG" 2>&1 &
 pid=$!
 while kill -0 "$pid" 2>/dev/null; do
   if ! online; then
@@ -84,14 +97,14 @@ if ! adb_t logcat -d -b crash >"$OUT_DIR/crash-log.txt" 2>&1; then
   fail "Could not read crash log; skipping remaining ADB commands."
   exit 70
 fi
-if [[ "$module" == sample ]]; then
+if [[ "$collect_screenshots" == true ]]; then
   if ! adb_t pull "$SHOTS/." "$OUT_DIR/shots/"; then
     fail "Screenshot collection failed."
     exit 70
   fi
 fi
 if (( status != 0 )); then
-  echo "::error title=Instrumentation test failure::$task exited with $status"
+  echo "::error title=Instrumentation test failure::${tasks[*]} exited with $status"
   exit "$status"
 fi
 echo "PASS: $module"
