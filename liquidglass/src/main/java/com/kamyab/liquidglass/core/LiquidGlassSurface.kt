@@ -194,6 +194,7 @@ fun LiquidGlassSurface(
                             tokens.perimeterLensStrength,
                         )
                         refractionShader.setFloatUniform("uBlurRadiusPx", blurRadiusPx)
+                        refractionShader.setFloatUniform("uDebugMode", tokens.opticalDebugMode)
                         refractionShader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
                         backdropRenderLayer.renderEffect = refractionEffect
                     } else {
