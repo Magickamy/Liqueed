@@ -82,6 +82,7 @@ private fun DeviceTestScreen() {
     var iridescence by remember { mutableFloatStateOf(0.24f) }
     var thickness by remember { mutableFloatStateOf(0.96f) }
     var perimeterLens by remember { mutableFloatStateOf(1.0f) }
+    var debugMode by remember { mutableStateOf("Material") }
     var enabled by remember { mutableStateOf(true) }
 
     val presets = listOf(
@@ -98,6 +99,13 @@ private fun DeviceTestScreen() {
         iridescence = iridescence,
         opticalThickness = thickness,
         perimeterLensStrength = perimeterLens,
+        opticalDebugMode = when (debugMode) {
+            "Raw" -> 1f
+            "Blur" -> 2f
+            "Shift" -> 3f
+            "Lens" -> 4f
+            else -> 0f
+        },
     )
 
     LiquidGlassBackdrop(
@@ -186,6 +194,36 @@ private fun DeviceTestScreen() {
                 )
             }
 
+            SectionLabel("RENDERER DIAGNOSTICS")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Material", "Raw", "Blur", "Shift", "Lens").forEach { mode ->
+                    LiquidGlassPill(
+                        Modifier.weight(1f).heightIn(min = 42.dp).clickable { debugMode = mode },
+                        tokens = if (debugMode == mode) LiquidGlassPresets.Clear else LiquidGlassPresets.Frosted,
+                    ) {
+                        Text(
+                            mode,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+            Text(
+                when (debugMode) {
+                    "Raw" -> "Raw backdrop sampling — no refraction or blur"
+                    "Blur" -> "Blur kernel only — refraction disabled"
+                    "Shift" -> "Known 48px+ horizontal sample shift — pipeline check"
+                    "Lens" -> "Lens coordinate mapping only — no lighting or tint"
+                    else -> "Full liquid material"
+                },
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 10.sp,
+            )
+
             SectionLabel("MATERIAL")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 presets.forEach { item ->
@@ -245,6 +283,7 @@ private fun DeviceTestScreen() {
                     )
                     DiagnosticLine("Backdrop", if (customImage != null) "Device photo" else sceneName)
                     DiagnosticLine("Material", preset)
+                    DiagnosticLine("Shader mode", debugMode)
                 }
             }
 
@@ -260,6 +299,7 @@ private fun DeviceTestScreen() {
                     iridescence = 0.24f
                     thickness = 0.96f
                     perimeterLens = 1.0f
+                    debugMode = "Material"
                     enabled = true
                 },
                 modifier = Modifier.fillMaxWidth(),
