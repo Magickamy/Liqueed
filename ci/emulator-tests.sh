@@ -29,18 +29,47 @@ ANDROID_SERIAL="$(printenv ANDROID_SERIAL 2>/dev/null || true)"
 export ANDROID_SERIAL
 BOOT_TIMEOUT="$(printenv BOOT_TIMEOUT 2>/dev/null || true)"; [[ -n "$BOOT_TIMEOUT" ]] || BOOT_TIMEOUT=180
 TEST_TIMEOUT="$(printenv TEST_TIMEOUT 2>/dev/null || true)"; [[ -n "$TEST_TIMEOUT" ]] || TEST_TIMEOUT=900
-ADB_TIMEOUT="$(printenv ADB_TIMEOUT 2>/dev/null || true)"; [[ -n "$ADB_TIMEOUT" ]] || ADB_TIMEOUT=15
+ADB_TIMEOUT="$(printenv ADB_TIMEOUT 2>/dev/null || true)"; [[ -n "$ADB_TIMEOUT" ]] || ADB_TIMEOUT=8
+ADB_RETRY_ATTEMPTS="$(printenv ADB_RETRY_ATTEMPTS 2>/dev/null || true)"; [[ -n "$ADB_RETRY_ATTEMPTS" ]] || ADB_RETRY_ATTEMPTS=3
+ADB_RETRY_DELAY="$(printenv ADB_RETRY_DELAY 2>/dev/null || true)"; [[ -n "$ADB_RETRY_DELAY" ]] || ADB_RETRY_DELAY=2
+DISCONNECT_GRACE_SECONDS="$(printenv DISCONNECT_GRACE_SECONDS 2>/dev/null || true)"; [[ -n "$DISCONNECT_GRACE_SECONDS" ]] || DISCONNECT_GRACE_SECONDS=60
+POST_TEST_RECONNECT_TIMEOUT="$(printenv POST_TEST_RECONNECT_TIMEOUT 2>/dev/null || true)"; [[ -n "$POST_TEST_RECONNECT_TIMEOUT" ]] || POST_TEST_RECONNECT_TIMEOUT=45
 POLL_SECONDS="$(printenv POLL_SECONDS 2>/dev/null || true)"; [[ -n "$POLL_SECONDS" ]] || POLL_SECONDS=5
 OUT_DIR="$(printenv OUT_DIR 2>/dev/null || true)"; [[ -n "$OUT_DIR" ]] || OUT_DIR="$PWD/emulator-results/$module"
 LOG="$OUT_DIR/gradle.log"
 SHOTS=/data/local/tmp/liqueed-shots
 mkdir -p "$OUT_DIR/shots"
 
-adb_t() { timeout --foreground --signal=TERM --kill-after=5s "$ADB_TIMEOUT"s adb -s "$ANDROID_SERIAL" "$@"; }
+adb_t() { timeout --foreground --signal=TERM --kill-after=3s "$ADB_TIMEOUT"s adb -s "$ANDROID_SERIAL" "$@"; }
+adb_server_t() { timeout --foreground --signal=TERM --kill-after=3s "$ADB_TIMEOUT"s adb "$@"; }
+
+# A single failed adb get-state is not proof that the emulator is gone.
+# Recover the host adb daemon once and retry before reporting the device offline.
 online() {
-  local state
-  state="$(adb_t get-state 2>/dev/null)" || return 1
-  [[ "$state" == device ]]
+  local attempt state
+  for ((attempt = 1; attempt <= ADB_RETRY_ATTEMPTS; attempt++)); do
+    state="$(adb_t get-state 2>/dev/null)" || state=""
+    if [[ "$state" == device ]]; then
+      return 0
+    fi
+    if (( attempt == 1 )); then
+      adb_server_t start-server >/dev/null 2>&1 || true
+    fi
+    if (( attempt < ADB_RETRY_ATTEMPTS )); then
+      sleep "$ADB_RETRY_DELAY"
+    fi
+  done
+  return 1
+}
+
+wait_until_online() {
+  local timeout_seconds="$1"
+  local deadline=$((SECONDS + timeout_seconds))
+  while (( SECONDS < deadline )); do
+    if online; then return 0; fi
+    sleep "$POLL_SECONDS"
+  done
+  return 1
 }
 fail() { echo "::error title=Emulator/ADB failure::$1"; }
 
@@ -71,15 +100,23 @@ fi
 echo "Running ${tasks[*]} (max $TEST_TIMEOUT seconds)..."
 setsid timeout --foreground --signal=TERM --kill-after=10s "$TEST_TIMEOUT"s gradle --no-daemon "${tasks[@]}" >"$LOG" 2>&1 &
 pid=$!
+disconnect_started=0
 while kill -0 "$pid" 2>/dev/null; do
-  if ! online; then
-    fail "$ANDROID_SERIAL disconnected during $module tests; stopping Gradle and issuing no further ADB commands."
-    kill -TERM -- "-$pid" 2>/dev/null || true
-    sleep 2
-    kill -KILL -- "-$pid" 2>/dev/null || true
-    wait "$pid" 2>/dev/null || true
-    tail -n 120 "$LOG" || true
-    exit 70
+  if online; then
+    disconnect_started=0
+  else
+    if (( disconnect_started == 0 )); then
+      disconnect_started=$SECONDS
+      echo "::warning::ADB temporarily cannot see $ANDROID_SERIAL; retrying for up to $DISCONNECT_GRACE_SECONDS seconds before stopping tests."
+    elif (( SECONDS - disconnect_started >= DISCONNECT_GRACE_SECONDS )); then
+      fail "$ANDROID_SERIAL remained unavailable for $DISCONNECT_GRACE_SECONDS seconds during $module tests; stopping Gradle."
+      kill -TERM -- "-$pid" 2>/dev/null || true
+      sleep 2
+      kill -KILL -- "-$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+      tail -n 120 "$LOG" || true
+      exit 70
+    fi
   fi
   sleep "$POLL_SECONDS"
 done
@@ -88,9 +125,10 @@ wait "$pid"
 status=$?
 tail -n 120 "$LOG" || true
 
-# Check once. If disconnected, never follow with logcat or pull.
-if ! online; then
-  fail "Device disappeared after tests; skipping logcat and screenshot collection."
+# Allow a short ADB recovery window after instrumentation completes. If the device
+# still cannot be reached, do not issue logcat/pull commands against a missing device.
+if ! wait_until_online "$POST_TEST_RECONNECT_TIMEOUT"; then
+  fail "Device remained unavailable after tests; skipping logcat and screenshot collection."
   exit 70
 fi
 if ! adb_t logcat -d -b crash >"$OUT_DIR/crash-log.txt" 2>&1; then
