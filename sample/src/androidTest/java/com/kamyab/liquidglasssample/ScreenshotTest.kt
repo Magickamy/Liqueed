@@ -3,6 +3,7 @@ package com.kamyab.liquidglasssample
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -27,7 +28,7 @@ class ScreenshotTest {
     }
 
     private fun select(label: String) {
-        compose.onNodeWithText(label).performScrollTo().performClick()
+        compose.onNodeWithTag("debug-mode-$label").performScrollTo().performClick()
         compose.waitForIdle()
     }
 
