@@ -2,7 +2,7 @@
 
 A reusable liquid-glass material and component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Renderer status (0.5.0-alpha01):** On Android 13+ the shared AGSL path approximates a convex liquid capsule. A signed-distance/normal field follows the entire rounded perimeter, so top, bottom, end caps and their transitions all bend and magnify backdrop detail. A dedicated perimeter-lens token controls this effect. A low-amplitude crown, restrained dispersion, contact rim and localized reflections add volume. Foreground Compose content is drawn afterwards and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
+> **Renderer status (0.5.0-alpha02):** On Android 13+ the shared AGSL path applies a convex lens field around the complete rounded perimeter of every surface, plus a separate five-sample shader-space blur kernel. Refraction and blur are independent controls: the former moves backdrop coordinates; the latter softens the sampled backdrop. Rounded corner regions receive additional radial curvature. Foreground Compose content is drawn afterwards and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
 
 ## Modules
 
@@ -55,7 +55,7 @@ LiquidGlassBackdrop(
 ) {
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        tokens = LiquidGlassPresets.Aurora,
+        tokens = LiquidGlassPresets.Clear,
     ) {
         Text("Hello glass")
     }
@@ -66,11 +66,11 @@ LiquidGlassBackdrop(
 
 ## Optical model and limitations
 
-- API 33+: AGSL/RuntimeShader approximates a convex capsule with a full-perimeter lens field. The nearest point and outward normal are evaluated at every pixel; a radial profile magnifies/deforms backdrop detail around the top, bottom, end caps and corner transitions.
-- API 31–32: native blur fallback.
+- API 33+: AGSL/RuntimeShader approximates every supported rounded surface as a convex liquid lens. The nearest-boundary distance and normal field drives normal displacement around the entire perimeter; rounded corners add radial magnification and tangential shear. A five-sample shader-space blur kernel is applied independently to the displaced backdrop sample.
+- API 31–32: native blur fallback; geometric refraction is not yet available on this path.
 - API 26–30: translucent tint and edge fallback.
 
-The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Arbitrary Shape path geometry, measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample app exposes independent controls for perimeter lens, refraction, blur, transparency, dispersion, reflections and optical thickness.
+The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Arbitrary Shape path geometry, measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample exposes independent controls for perimeter lens, refraction, blur, transparency, dispersion, reflections and optical thickness, and includes high-contrast background geometry for visual inspection.
 
 ## Components
 
@@ -86,7 +86,7 @@ The optical shader is a real-time visual approximation, not a complete physical 
 
 ## Material parameters
 
-`LiquidGlassTokens` exposes normalized `blurStrength`, `refractionStrength`, `perimeterLensStrength`, `chromaticAberration`, `iridescence`, `opticalThickness`, `surfaceAlpha`, plus tint, highlight, edge, radius and elevation. Values are shared across components; the renderer does not implement one-off effects per component.
+`LiquidGlassTokens` exposes normalized `blurStrength`, `refractionStrength`, `perimeterLensStrength`, `chromaticAberration`, `iridescence`, `opticalThickness`, `surfaceAlpha`, plus tint, highlight, edge, radius and elevation. The same renderer and token set are shared by all components; there is no separate audio-capsule-only material.
 
 ## CI
 
