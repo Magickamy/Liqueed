@@ -103,10 +103,40 @@ private fun DeviceTestScreen() {
                     }
                 }
             }
-            LiquidGlassSwitch(enabled, { enabled = it }, "Enable controls", Modifier.fillMaxWidth(), tokens)
-            LiquidGlassSlider(opacity, { opacity = it }, "Tint opacity · " + (opacity * 100).toInt() + "%", 0.05f..0.65f, enabled, Modifier.fillMaxWidth(), tokens)
-            LiquidGlassSlider(blur, { blur = it }, "Blur · " + (blur * 100).toInt() + "%", 0f..1f, enabled, Modifier.fillMaxWidth(), tokens)
-            LiquidGlassSlider(refraction, { refraction = it }, "Refraction · " + (refraction * 100).toInt() + "%", 0f..1f, enabled, Modifier.fillMaxWidth(), tokens)
+            LiquidGlassSwitch(
+                checked = enabled,
+                onCheckedChange = { enabled = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = "Enable controls",
+                tokens = tokens,
+            )
+            LiquidGlassSlider(
+                value = opacity,
+                onValueChange = { opacity = it },
+                modifier = Modifier.fillMaxWidth(),
+                valueRange = 0.05f..0.65f,
+                label = "Tint opacity · " + (opacity * 100).toInt() + "%",
+                enabled = enabled,
+                tokens = tokens,
+            )
+            LiquidGlassSlider(
+                value = blur,
+                onValueChange = { blur = it },
+                modifier = Modifier.fillMaxWidth(),
+                valueRange = 0f..1f,
+                label = "Blur · " + (blur * 100).toInt() + "%",
+                enabled = enabled,
+                tokens = tokens,
+            )
+            LiquidGlassSlider(
+                value = refraction,
+                onValueChange = { refraction = it },
+                modifier = Modifier.fillMaxWidth(),
+                valueRange = 0f..1f,
+                label = "Refraction · " + (refraction * 100).toInt() + "%",
+                enabled = enabled,
+                tokens = tokens,
+            )
             LiquidGlassSurface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), tokens) {
                 Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("DEVICE DIAGNOSTICS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
