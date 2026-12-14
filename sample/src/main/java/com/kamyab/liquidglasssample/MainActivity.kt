@@ -109,6 +109,7 @@ private fun DeviceTestScreen() {
             "Solid" -> 7f
             "FX" -> 8f
             "Core" -> 9f
+            "Layer" -> 10f
             else -> 0f
         },
     )
@@ -204,7 +205,7 @@ private fun DeviceTestScreen() {
                 listOf(
                     listOf("Material", "Raw", "Blur", "Shift"),
                     listOf("Lens", "Solid", "Brush", "Shader", "FX"),
-                    listOf("Core"),
+                    listOf("Core", "Layer"),
                 ).forEach { modes ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         modes.forEach { mode ->
@@ -236,6 +237,7 @@ private fun DeviceTestScreen() {
                     "Shader" -> "Production optical RuntimeShader probe through RenderEffect"
                     "FX" -> "Synthetic cyan layer -> simple AGSL RenderEffect; magenta means applied"
                     "Core" -> "Synthetic cyan layer -> production shader raw sample; cyan means child sampling works"
+                    "Layer" -> "Real backdrop availability: red = missing provider, yellow = empty layer, green = non-empty layer"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
