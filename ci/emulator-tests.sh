@@ -32,7 +32,6 @@ TEST_TIMEOUT="$(printenv TEST_TIMEOUT 2>/dev/null || true)"; [[ -n "$TEST_TIMEOU
 ADB_TIMEOUT="$(printenv ADB_TIMEOUT 2>/dev/null || true)"; [[ -n "$ADB_TIMEOUT" ]] || ADB_TIMEOUT=8
 ADB_RETRY_ATTEMPTS="$(printenv ADB_RETRY_ATTEMPTS 2>/dev/null || true)"; [[ -n "$ADB_RETRY_ATTEMPTS" ]] || ADB_RETRY_ATTEMPTS=3
 ADB_RETRY_DELAY="$(printenv ADB_RETRY_DELAY 2>/dev/null || true)"; [[ -n "$ADB_RETRY_DELAY" ]] || ADB_RETRY_DELAY=2
-DISCONNECT_GRACE_SECONDS="$(printenv DISCONNECT_GRACE_SECONDS 2>/dev/null || true)"; [[ -n "$DISCONNECT_GRACE_SECONDS" ]] || DISCONNECT_GRACE_SECONDS=60
 POST_TEST_RECONNECT_TIMEOUT="$(printenv POST_TEST_RECONNECT_TIMEOUT 2>/dev/null || true)"; [[ -n "$POST_TEST_RECONNECT_TIMEOUT" ]] || POST_TEST_RECONNECT_TIMEOUT=45
 POLL_SECONDS="$(printenv POLL_SECONDS 2>/dev/null || true)"; [[ -n "$POLL_SECONDS" ]] || POLL_SECONDS=5
 OUT_DIR="$(printenv OUT_DIR 2>/dev/null || true)"; [[ -n "$OUT_DIR" ]] || OUT_DIR="$PWD/emulator-results/$module"
@@ -100,27 +99,6 @@ fi
 echo "Running ${tasks[*]} (max $TEST_TIMEOUT seconds)..."
 setsid timeout --foreground --signal=TERM --kill-after=10s "$TEST_TIMEOUT"s gradle --no-daemon "${tasks[@]}" >"$LOG" 2>&1 &
 pid=$!
-disconnect_started=0
-while kill -0 "$pid" 2>/dev/null; do
-  if online; then
-    disconnect_started=0
-  else
-    if (( disconnect_started == 0 )); then
-      disconnect_started=$SECONDS
-      echo "::warning::ADB temporarily cannot see $ANDROID_SERIAL; retrying for up to $DISCONNECT_GRACE_SECONDS seconds before stopping tests."
-    elif (( SECONDS - disconnect_started >= DISCONNECT_GRACE_SECONDS )); then
-      fail "$ANDROID_SERIAL remained unavailable for $DISCONNECT_GRACE_SECONDS seconds during $module tests; stopping Gradle."
-      kill -TERM -- "-$pid" 2>/dev/null || true
-      sleep 2
-      kill -KILL -- "-$pid" 2>/dev/null || true
-      wait "$pid" 2>/dev/null || true
-      tail -n 120 "$LOG" || true
-      exit 70
-    fi
-  fi
-  sleep "$POLL_SECONDS"
-done
-
 wait "$pid"
 status=$?
 tail -n 120 "$LOG" || true
