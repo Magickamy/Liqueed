@@ -104,7 +104,9 @@ private fun DeviceTestScreen() {
             "Blur" -> 2f
             "Shift" -> 3f
             "Lens" -> 4f
-            "Probe" -> 5f
+            "Effect" -> 5f
+            "Brush" -> 6f
+            "Solid" -> 7f
             else -> 0f
         },
     )
@@ -196,20 +198,27 @@ private fun DeviceTestScreen() {
             }
 
             SectionLabel("RENDERER DIAGNOSTICS")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("Material", "Raw", "Blur", "Shift", "Lens", "Probe").forEach { mode ->
-                    LiquidGlassPill(
-                        Modifier.weight(1f).heightIn(min = 42.dp).clickable { debugMode = mode },
-                        tokens = if (debugMode == mode) LiquidGlassPresets.Clear else LiquidGlassPresets.Frosted,
-                    ) {
-                        Text(
-                            mode,
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.Center,
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(
+                    listOf("Material", "Raw", "Blur", "Shift"),
+                    listOf("Lens", "Solid", "Brush", "Effect"),
+                ).forEach { modes ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        modes.forEach { mode ->
+                            LiquidGlassPill(
+                                Modifier.weight(1f).heightIn(min = 42.dp).clickable { debugMode = mode },
+                                tokens = if (debugMode == mode) LiquidGlassPresets.Clear else LiquidGlassPresets.Frosted,
+                            ) {
+                                Text(
+                                    mode,
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -219,7 +228,9 @@ private fun DeviceTestScreen() {
                     "Blur" -> "Blur kernel only — refraction disabled"
                     "Shift" -> "Known 48px+ horizontal sample shift — pipeline check"
                     "Lens" -> "Lens coordinate mapping only — no lighting or tint"
-                    "Probe" -> "Solid magenta output — confirms RuntimeShader is attached"
+                    "Solid" -> "Solid magenta via Compose draw — tests state and drawing"
+                    "Brush" -> "Standalone AGSL ShaderBrush — bypasses backdrop and RenderEffect"
+                    "Effect" -> "RuntimeShader RenderEffect — original pipeline probe"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
@@ -314,7 +325,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha06 · Optical engine test",
+                "Liqueed · 0.5.0-alpha07 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
