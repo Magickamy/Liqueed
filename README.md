@@ -2,7 +2,7 @@
 
 A reusable liquid-glass material and component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Renderer status (0.5.0-alpha02):** On Android 13+ the shared AGSL path applies a convex lens field around the complete rounded perimeter of every surface, plus a separate five-sample shader-space blur kernel. Refraction and blur are independent controls: the former moves backdrop coordinates; the latter softens the sampled backdrop. Rounded corner regions receive additional radial curvature. Foreground Compose content is drawn afterwards and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
+> **Renderer status (0.5.0-alpha03):** On Android 13+ the shared AGSL path reads the actual rounded-corner radii from the Compose `Shape`, builds a local perimeter-normal field, and spatially displaces the backdrop coordinates. A separate normalized 9-tap blur kernel softens the displaced sample. Refraction and blur are independent controls. Angle-dependent highlights and a restrained environment response add material depth. Foreground Compose content is drawn afterwards and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
 
 ## Modules
 
@@ -66,11 +66,11 @@ LiquidGlassBackdrop(
 
 ## Optical model and limitations
 
-- API 33+: AGSL/RuntimeShader approximates every supported rounded surface as a convex liquid lens. The nearest-boundary distance and normal field drives normal displacement around the entire perimeter; rounded corners add radial magnification and tangential shear. A five-sample shader-space blur kernel is applied independently to the displaced backdrop sample.
+- API 33+: AGSL/RuntimeShader approximates supported rounded surfaces from their Compose outline. Each corner radius is passed to the shader independently. A signed-distance/normal field drives 2D screen-space refraction around the perimeter; rounded corners add radial magnification. A normalized 9-tap shader-space blur kernel is applied independently to the displaced backdrop sample.
 - API 31–32: native blur fallback; geometric refraction is not yet available on this path.
 - API 26–30: translucent tint and edge fallback.
 
-The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Arbitrary Shape path geometry, measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample exposes independent controls for perimeter lens, refraction, blur, transparency, dispersion, reflections and optical thickness, and includes high-contrast background geometry for visual inspection.
+The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Arbitrary `Outline.Generic` paths currently use a rounded-rectangle approximation; measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample includes a high-contrast sky/grass grid, a rounded rectangular weather panel, a pill, a circle and the audio capsule so the same material can be inspected across shapes.
 
 ## Components
 
