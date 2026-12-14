@@ -121,6 +121,18 @@ class LiquidGlassPipelineTest {
 
     private fun near(a: Int, b: Int) = abs(a - b) <= 4
 
+    private fun assertBackdropAligned(shot: Bitmap, fx: Float, fy: Float, blue: Int = 64) {
+        val (pixel, at) = probe(shot, fx, fy)
+        val expectedRed = (at.x.toInt() / 8) % 256
+        val expectedGreen = (at.y.toInt() / 8) % 256
+        assertTrue(
+            "Backdrop at ($fx, $fy) expected rgb($expectedRed, $expectedGreen, $blue), was ${describe(pixel)}",
+            near(AndroidColor.red(pixel), expectedRed) &&
+                near(AndroidColor.green(pixel), expectedGreen) &&
+                near(AndroidColor.blue(pixel), blue),
+        )
+    }
+
     /** Raw mode rotates channels: screen (r, g, b) = backdrop (g, b, r). */
     private fun assertRawAligned(shot: Bitmap, fx: Float, fy: Float, blue: Int = 64) {
         val (pixel, at) = probe(shot, fx, fy)
@@ -157,6 +169,22 @@ class LiquidGlassPipelineTest {
             "Captured layer blue expected $expectedBlue, was ${AndroidColor.blue(pixel)} (${describe(pixel)})",
             near(AndroidColor.blue(pixel), expectedBlue),
         )
+    }
+
+    @Test
+    fun paddedBackdropCopyPreservesPixelsBeforeRenderEffect() {
+        val shot = capture(11f)
+        assertBackdropAligned(shot, 0.5f, 0.5f)
+        assertBackdropAligned(shot, 0.2f, 0.3f)
+        assertBackdropAligned(shot, 0.8f, 0.7f)
+    }
+
+    @Test
+    fun identityRenderEffectPreservesPaddedBackdropPixels() {
+        val shot = capture(12f)
+        assertBackdropAligned(shot, 0.5f, 0.5f)
+        assertBackdropAligned(shot, 0.2f, 0.3f)
+        assertBackdropAligned(shot, 0.8f, 0.7f)
     }
 
     @Test
