@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0-alpha07 — Independent renderer diagnostics
+
+- Added a solid Compose draw probe that bypasses backdrop capture and all shader effects.
+- Added a standalone AGSL RuntimeShader/ShaderBrush probe that bypasses RenderEffect and backdrop sampling.
+- Kept a separate RuntimeShader RenderEffect probe to isolate the effect-compositing path.
+- Split the diagnostic controls into two rows so each test can be selected clearly.
+
+
 ## 0.5.0-alpha06 — Isolated RuntimeShader probe
 
 - Added a solid magenta diagnostic mode that bypasses backdrop sampling and optical calculations.
