@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,11 +21,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kamyab.liquidglass.components.*
@@ -40,7 +44,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class Scene(val name: String, val colors: List<Color>, val accents: List<Color>)
+private data class Scene(
+    val name: String,
+    val colors: List<Color>,
+    val accents: List<Color>,
+)
+
 private val scenes = listOf(
     Scene("Aurora", listOf(Color(0xFF071525), Color(0xFF174B66), Color(0xFF493A70)), listOf(Color(0xFF54D6D0), Color(0xFF9A72E8), Color(0xFFFFB66E))),
     Scene("Sunset", listOf(Color(0xFF29132F), Color(0xFF8A354B), Color(0xFFE58A50)), listOf(Color(0xFFFFC078), Color(0xFFE95F80), Color(0xFF7C69D8))),
@@ -54,119 +63,381 @@ private fun DeviceTestScreen() {
     var sceneName by remember { mutableStateOf("Aurora") }
     var customImage by remember { mutableStateOf<Uri?>(null) }
     val bitmap = remember(customImage) {
-        customImage?.let { uri -> runCatching {
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-        }.getOrNull() }
+        customImage?.let { uri ->
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) customImage = it }
-    var preset by remember { mutableStateOf("Aurora") }
-    var opacity by remember { mutableFloatStateOf(0.30f) }
-    var refraction by remember { mutableFloatStateOf(0.75f) }
-    var blur by remember { mutableFloatStateOf(0.28f) }
-    var enabled by remember { mutableStateOf(true) }
-    val presets = listOf("Clear" to LiquidGlassPresets.Clear, "Frosted" to LiquidGlassPresets.Frosted, "Aurora" to LiquidGlassPresets.Aurora, "Smoke" to LiquidGlassPresets.Smoke)
-    val tokens: LiquidGlassTokens = presets.first { it.first == preset }.second.copy(surfaceAlpha = opacity, refractionStrength = refraction, blurStrength = blur)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+        if (it != null) customImage = it
+    }
 
-    LiquidGlassBackdrop(Modifier.fillMaxSize(), background = {
-        if (bitmap != null) {
-            Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .18f)))
-        } else SceneBackground(scenes.first { it.name == sceneName })
-    }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 26.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("LIQUEED / LAB", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 4.sp)
-            Text("On-device optical test bench", color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
-            LiquidGlassCard(Modifier.fillMaxWidth(), tokens) {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("Live material preview", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Backdrop sampling · blur · edge displacement", color = Color.White.copy(alpha = .76f), fontSize = 12.sp)
-                    Text("Touch and scroll to inspect the glass over different content.", color = Color.White.copy(alpha = .7f), fontSize = 11.sp)
-                }
+    var preset by remember { mutableStateOf("Aurora") }
+    var opacity by remember { mutableFloatStateOf(0.10f) }
+    var refraction by remember { mutableFloatStateOf(0.94f) }
+    var blur by remember { mutableFloatStateOf(0.055f) }
+    var chromatic by remember { mutableFloatStateOf(0.20f) }
+    var iridescence by remember { mutableFloatStateOf(0.54f) }
+    var thickness by remember { mutableFloatStateOf(0.96f) }
+    var enabled by remember { mutableStateOf(true) }
+    var activeTab by remember { mutableStateOf("Preview") }
+
+    val presets = listOf(
+        "Clear" to LiquidGlassPresets.Clear,
+        "Frosted" to LiquidGlassPresets.Frosted,
+        "Aurora" to LiquidGlassPresets.Aurora,
+        "Smoke" to LiquidGlassPresets.Smoke,
+    )
+    val tokens = presets.first { it.first == preset }.second.copy(
+        surfaceAlpha = opacity,
+        refractionStrength = refraction,
+        blurStrength = blur,
+        chromaticAberration = chromatic,
+        iridescence = iridescence,
+        opticalThickness = thickness,
+    )
+
+    LiquidGlassBackdrop(
+        modifier = Modifier.fillMaxSize(),
+        background = {
+            if (bitmap != null) {
+                Image(
+                    bitmap.asImageBitmap(),
+                    contentDescription = "Selected glass test background",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)))
+            } else {
+                SceneBackground(scenes.first { it.name == sceneName })
             }
-            Label("BACKGROUND")
+        },
+    ) {
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            Text(
+                "LIQUEED / LAB",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 4.sp,
+            )
+            Text(
+                "Liquid-volume optics · 0.5 alpha",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 12.sp,
+            )
+
+            VoiceCapsulePreview(tokens)
+
+            SectionLabel("BACKDROP")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 scenes.forEach { scene ->
-                    LiquidGlassPill(Modifier.weight(1f).clickable { sceneName = scene.name; customImage = null }, tokens = if (customImage == null && sceneName == scene.name) LiquidGlassPresets.Aurora else LiquidGlassPresets.Frosted) {
-                        Text(scene.name, color = Color.White, fontSize = 10.sp)
+                    LiquidGlassPill(
+                        Modifier.weight(1f).heightIn(min = 46.dp).clickable {
+                            sceneName = scene.name
+                            customImage = null
+                        },
+                        tokens = if (customImage == null && sceneName == scene.name) {
+                            LiquidGlassPresets.Aurora
+                        } else LiquidGlassPresets.Frosted,
+                    ) {
+                        Text(
+                            scene.name,
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
-            LiquidGlassButton(onClick = { picker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), tokens = tokens) {
-                Text(if (customImage == null) "Choose photo from device" else "Change custom photo", color = Color.White)
+
+            LiquidGlassButton(
+                onClick = { picker.launch("image/*") },
+                modifier = Modifier.fillMaxWidth(),
+                tokens = tokens,
+            ) {
+                Text(
+                    if (customImage == null) "Choose photo from device" else "Change custom photo",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                )
             }
-            if (customImage != null) Text("Clear custom photo", color = Color.White.copy(alpha = .7f), modifier = Modifier.clickable { customImage = null })
-            Label("MATERIAL PRESET")
+            if (customImage != null) {
+                Text(
+                    "Clear custom photo",
+                    color = Color.White.copy(alpha = 0.76f),
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable { customImage = null },
+                )
+            }
+
+            SectionLabel("MATERIAL")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 presets.forEach { item ->
-                    LiquidGlassPill(Modifier.weight(1f).clickable { preset = item.first }, tokens = if (preset == item.first) LiquidGlassPresets.Aurora else LiquidGlassPresets.Frosted) {
-                        Text(item.first, color = Color.White, fontSize = 10.sp)
+                    LiquidGlassPill(
+                        Modifier.weight(1f).heightIn(min = 46.dp).clickable { preset = item.first },
+                        tokens = if (preset == item.first) LiquidGlassPresets.Aurora else LiquidGlassPresets.Frosted,
+                    ) {
+                        Text(
+                            item.first,
+                            color = Color.White,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
+
             LiquidGlassSwitch(
                 checked = enabled,
                 onCheckedChange = { enabled = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = "Enable controls",
+                label = "Enable live controls",
                 tokens = tokens,
             )
-            LiquidGlassSlider(
-                value = opacity,
-                onValueChange = { opacity = it },
-                modifier = Modifier.fillMaxWidth(),
-                valueRange = 0.05f..0.65f,
-                label = "Tint opacity · " + (opacity * 100).toInt() + "%",
-                enabled = enabled,
-                tokens = tokens,
+            OpticalSlider(
+                "Volume / refraction",
+                refraction,
+                { refraction = it },
+                enabled,
+                tokens,
             )
-            LiquidGlassSlider(
-                value = blur,
-                onValueChange = { blur = it },
-                modifier = Modifier.fillMaxWidth(),
-                valueRange = 0f..1f,
-                label = "Blur · " + (blur * 100).toInt() + "%",
-                enabled = enabled,
-                tokens = tokens,
-            )
-            LiquidGlassSlider(
-                value = refraction,
-                onValueChange = { refraction = it },
-                modifier = Modifier.fillMaxWidth(),
-                valueRange = 0f..1f,
-                label = "Refraction · " + (refraction * 100).toInt() + "%",
-                enabled = enabled,
-                tokens = tokens,
-            )
-            LiquidGlassSurface(Modifier.fillMaxWidth(), RoundedCornerShape(24.dp), tokens) {
-                Column(Modifier.padding(17.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            OpticalSlider("Surface blur", blur, { blur = it }, enabled, tokens)
+            OpticalSlider("Body transparency", opacity, { opacity = it }, enabled, tokens)
+            OpticalSlider("Edge dispersion", chromatic, { chromatic = it }, enabled, tokens)
+            OpticalSlider("Internal reflections", iridescence, { iridescence = it }, enabled, tokens)
+            OpticalSlider("Optical thickness", thickness, { thickness = it }, enabled, tokens)
+
+            LiquidGlassSurface(
+                Modifier.fillMaxWidth(),
+                RoundedCornerShape(24.dp),
+                tokens.copy(surfaceAlpha = 0.08f, blurStrength = 0.04f),
+            ) {
+                Column(
+                    Modifier.padding(17.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
                     Text("DEVICE DIAGNOSTICS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    Text("Android API: " + android.os.Build.VERSION.SDK_INT, color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
-                    Text("Renderer: " + if (android.os.Build.VERSION.SDK_INT >= 33) "AGSL / RuntimeShader" else if (android.os.Build.VERSION.SDK_INT >= 31) "Native blur fallback" else "Translucent fallback", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
-                    Text("Backdrop: " + if (customImage != null) "Device photo" else sceneName, color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
+                    DiagnosticLine("Android API", android.os.Build.VERSION.SDK_INT.toString())
+                    DiagnosticLine(
+                        "Renderer",
+                        if (android.os.Build.VERSION.SDK_INT >= 33) "AGSL · Liquid-volume shader"
+                        else if (android.os.Build.VERSION.SDK_INT >= 31) "Native blur fallback"
+                        else "Translucent fallback",
+                    )
+                    DiagnosticLine("Backdrop", if (customImage != null) "Device photo" else sceneName)
+                    DiagnosticLine("Material", preset)
                 }
             }
-            LiquidGlassNavigationBar {
+
+            LiquidGlassNavigationBar(tokens = tokens) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Text("Preview", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text("Material", color = Color.White.copy(alpha = .72f))
-                    Text("Device", color = Color.White.copy(alpha = .72f))
+                    listOf("Preview", "Material", "Device").forEach { tab ->
+                        Text(
+                            tab,
+                            color = if (activeTab == tab) Color.White else Color.White.copy(alpha = 0.64f),
+                            fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Normal,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable { activeTab = tab }.padding(horizontal = 8.dp, vertical = 5.dp),
+                        )
+                    }
                 }
             }
-            Text("Liqueed · 0.4.0-alpha01 · Test build", color = Color.White.copy(alpha = .48f), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Text(
+                "Liqueed · 0.5.0-alpha01 · Device test build",
+                color = Color.White.copy(alpha = 0.52f),
+                fontSize = 10.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
     }
 }
 
 @Composable
-private fun Label(value: String) {
-    Text(value, color = Color.White.copy(alpha = .66f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+private fun VoiceCapsulePreview(tokens: LiquidGlassTokens) {
+    val capsuleTokens = tokens.copy(
+        radius = 48.dp,
+        elevation = 24.dp,
+        surfaceAlpha = 0.08f,
+        blurStrength = 0.025f,
+        opticalThickness = (tokens.opticalThickness * 1.08f).coerceIn(0f, 1f),
+    )
+    LiquidGlassSurface(
+        Modifier.fillMaxWidth().height(100.dp),
+        RoundedCornerShape(50),
+        capsuleTokens,
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            MicrophoneGlyph()
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("Listening", color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp)
+                Text(
+                    "00:05",
+                    color = Color.White,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Light,
+                    letterSpacing = 1.sp,
+                )
+            }
+            LiquidGlassSurface(
+                Modifier.size(58.dp),
+                CircleShape,
+                capsuleTokens.copy(
+                    radius = 29.dp,
+                    surfaceAlpha = 0.12f,
+                    blurStrength = 0.035f,
+                    refractionStrength = (tokens.refractionStrength * 0.88f).coerceIn(0f, 1f),
+                ),
+            ) {
+                Canvas(Modifier.fillMaxSize().padding(20.dp)) {
+                    drawRoundRect(
+                        color = Color.White.copy(alpha = 0.95f),
+                        topLeft = Offset(size.width * 0.18f, size.height * 0.18f),
+                        size = Size(size.width * 0.64f, size.height * 0.64f),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension * 0.12f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MicrophoneGlyph() {
+    Canvas(Modifier.size(width = 22.dp, height = 30.dp)) {
+        val cx = size.width / 2f
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(cx - size.width * 0.17f, size.height * 0.08f),
+            size = Size(size.width * 0.34f, size.height * 0.52f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.18f),
+            style = Stroke(width = 1.7.dp.toPx()),
+        )
+        drawArc(
+            color = Color.White,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(size.width * 0.15f, size.height * 0.25f),
+            size = Size(size.width * 0.70f, size.height * 0.60f),
+            style = Stroke(width = 1.7.dp.toPx()),
+        )
+        drawLine(
+            Color.White,
+            Offset(cx, size.height * 0.82f),
+            Offset(cx, size.height * 0.96f),
+            strokeWidth = 1.7.dp.toPx(),
+        )
+        drawLine(
+            Color.White,
+            Offset(cx - size.width * 0.20f, size.height * 0.96f),
+            Offset(cx + size.width * 0.20f, size.height * 0.96f),
+            strokeWidth = 1.7.dp.toPx(),
+        )
+    }
+}
+
+@Composable
+private fun OpticalSlider(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean,
+    tokens: LiquidGlassTokens,
+) {
+    LiquidGlassSlider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        valueRange = 0f..1f,
+        label = "$label · ${(value * 100).toInt()}%",
+        enabled = enabled,
+        tokens = tokens,
+    )
+}
+
+@Composable
+private fun SectionLabel(value: String) {
+    Text(
+        value,
+        color = Color.White.copy(alpha = 0.75f),
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 2.sp,
+    )
+}
+
+@Composable
+private fun DiagnosticLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+        Text(value, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
 }
 
 @Composable
 private fun SceneBackground(scene: Scene) {
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(scene.colors))) {
-        Box(Modifier.align(Alignment.TopEnd).offset(62.dp, 72.dp).size(250.dp).background(scene.accents[0].copy(alpha = .78f), CircleShape))
-        Box(Modifier.align(Alignment.BottomStart).offset((-95).dp, (-90).dp).size(310.dp).background(scene.accents[1].copy(alpha = .78f), CircleShape))
-        Box(Modifier.align(Alignment.CenterEnd).offset(72.dp, 210.dp).size(150.dp).background(scene.accents[2].copy(alpha = .65f), CircleShape))
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.linearGradient(scene.colors, start = Offset.Zero, end = Offset(size.width, size.height)))
+
+        data class Orb(val x: Float, val y: Float, val radius: Float, val tint: Color)
+        val orbs = listOf(
+            Orb(0.08f, 0.12f, 0.18f, scene.accents[0]),
+            Orb(0.34f, 0.08f, 0.20f, scene.accents[1]),
+            Orb(0.70f, 0.12f, 0.18f, scene.accents[0]),
+            Orb(0.96f, 0.28f, 0.20f, scene.accents[2]),
+            Orb(0.16f, 0.48f, 0.22f, scene.accents[2]),
+            Orb(0.48f, 0.43f, 0.19f, scene.accents[0]),
+            Orb(0.82f, 0.54f, 0.21f, scene.accents[1]),
+            Orb(0.04f, 0.84f, 0.22f, scene.accents[1]),
+            Orb(0.36f, 0.90f, 0.20f, scene.accents[0]),
+            Orb(0.70f, 0.88f, 0.23f, scene.accents[2]),
+            Orb(1.00f, 0.94f, 0.20f, scene.accents[0]),
+        )
+        val radiusUnit = size.minDimension
+        orbs.forEach { orb ->
+            val radius = radiusUnit * orb.radius
+            val center = Offset(size.width * orb.x, size.height * orb.y)
+            val lightCenter = Offset(center.x - radius * 0.30f, center.y - radius * 0.34f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFB6D7F2).copy(alpha = 0.95f),
+                        orb.tint.copy(alpha = 0.84f),
+                        Color(0xFF102947).copy(alpha = 0.96f),
+                    ),
+                    center = lightCenter,
+                    radius = radius * 1.55f,
+                ),
+                radius = radius,
+                center = center,
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.12f),
+                radius = radius * 0.90f,
+                center = center,
+                style = Stroke(width = radius * 0.035f),
+            )
+        }
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.Black.copy(alpha = 0.08f), Color.Transparent, Color.Black.copy(alpha = 0.16f))
+            )
+        )
     }
 }
