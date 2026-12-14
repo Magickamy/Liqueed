@@ -18,7 +18,7 @@ fun LiquidGlassDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     properties: DialogProperties = DialogProperties(),
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Aurora,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
     content: @Composable BoxScope.() -> Unit,
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
