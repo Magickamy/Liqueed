@@ -23,6 +23,8 @@ data class LiquidGlassTokens(
     val chromaticAberration: Float = 0.12f,
     val iridescence: Float = 0.28f,
     val opticalThickness: Float = 0.72f,
+    /** Local radial magnification/deformation of rounded capsule ends, normalized 0..1. */
+    val cornerLensStrength: Float = 0.82f,
 ) {
     init {
         require(blurStrength.isFinite() && blurStrength in 0f..1f) { "blurStrength must be between 0 and 1." }
@@ -31,6 +33,7 @@ data class LiquidGlassTokens(
         require(chromaticAberration.isFinite() && chromaticAberration in 0f..1f) { "chromaticAberration must be between 0 and 1." }
         require(iridescence.isFinite() && iridescence in 0f..1f) { "iridescence must be between 0 and 1." }
         require(opticalThickness.isFinite() && opticalThickness in 0f..1f) { "opticalThickness must be between 0 and 1." }
+        require(cornerLensStrength.isFinite() && cornerLensStrength in 0f..1f) { "cornerLensStrength must be between 0 and 1." }
         require(radius.value.isFinite() && radius.value >= 0f) { "radius must be finite and non-negative." }
         require(borderWidth.value.isFinite() && borderWidth.value >= 0f) { "borderWidth must be finite and non-negative." }
         require(elevation.value.isFinite() && elevation.value >= 0f) { "elevation must be finite and non-negative." }
@@ -45,6 +48,7 @@ object LiquidGlassPresets {
         chromaticAberration = 0.16f,
         iridescence = 0.24f,
         opticalThickness = 0.92f,
+        cornerLensStrength = 0.90f,
         surfaceAlpha = 0.09f,
         elevation = 20.dp,
     )
@@ -56,6 +60,7 @@ object LiquidGlassPresets {
         chromaticAberration = 0.06f,
         iridescence = 0.12f,
         opticalThickness = 0.56f,
+        cornerLensStrength = 0.30f,
         surfaceAlpha = 0.18f,
     )
 
@@ -68,6 +73,7 @@ object LiquidGlassPresets {
         chromaticAberration = 0.20f,
         iridescence = 0.54f,
         opticalThickness = 0.96f,
+        cornerLensStrength = 1.0f,
         surfaceAlpha = 0.10f,
         elevation = 22.dp,
     )
@@ -81,6 +87,7 @@ object LiquidGlassPresets {
         chromaticAberration = 0.05f,
         iridescence = 0.08f,
         opticalThickness = 0.74f,
+        cornerLensStrength = 0.42f,
         surfaceAlpha = 0.28f,
     )
 }
