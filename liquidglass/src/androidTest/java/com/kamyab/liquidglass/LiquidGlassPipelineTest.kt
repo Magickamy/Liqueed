@@ -239,6 +239,32 @@ class LiquidGlassPipelineTest {
     }
 
     @Test
+    fun productionShaderReadsSyntheticLayerInput() {
+        // Mode 9 runs the production RuntimeShader over a locally recorded opaque cyan layer.
+        // It isolates the shader child binding from the real backdrop provider and crop offsets.
+        val (pixel, _) = probe(capture(9f), 0.5f, 0.5f)
+        assertTrue(
+            "Production shader should sample opaque cyan synthetic input, was " + describe(pixel),
+            AndroidColor.red(pixel) < 40 &&
+                AndroidColor.green(pixel) > 210 &&
+                AndroidColor.blue(pixel) > 210,
+        )
+    }
+
+    @Test
+    fun runtimeEffectProbeReadsSyntheticLayerInput() {
+        // Mode 8 is the minimal RenderEffect child-sampling control. Cyan input is returned
+        // as opaque magenta; transparent child input would leave the patterned backdrop visible.
+        val (pixel, _) = probe(capture(8f), 0.5f, 0.5f)
+        assertTrue(
+            "Minimal RenderEffect probe should return opaque magenta, was " + describe(pixel),
+            AndroidColor.red(pixel) > 210 &&
+                AndroidColor.green(pixel) < 40 &&
+                AndroidColor.blue(pixel) > 210,
+        )
+    }
+
+    @Test
     fun shaderProbeReachesScreen() {
         val (pixel, _) = probe(capture(5f), 0.5f, 0.5f)
         assertTrue(
