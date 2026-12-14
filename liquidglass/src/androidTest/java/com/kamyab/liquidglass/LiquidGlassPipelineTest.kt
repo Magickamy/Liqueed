@@ -1,0 +1,143 @@
+package com.kamyab.liquidglass
+
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.IntOffset
+import androidx.test.platform.app.InstrumentationRegistry
+import com.kamyab.liquidglass.core.LiquidGlassBackdrop
+import com.kamyab.liquidglass.core.LiquidGlassSurface
+import com.kamyab.liquidglass.theme.LiquidGlassTokens
+import kotlin.math.abs
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Renders a coordinate-encoded backdrop behind one glass surface and reads the composited
+ * screen. Red encodes x and green encodes y (in 8px cells), so every sampled pixel says
+ * where in the backdrop it came from. Debug modes are switched after first composition,
+ * exactly as the sample app does.
+ */
+class LiquidGlassPipelineTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var mode by mutableStateOf(0f)
+    private var origin = Offset.Zero
+    private var surfaceTopLeft = Offset.Zero
+    private var surfaceSize = Size.Zero
+
+    @Before
+    fun setUp() {
+        compose.setContent {
+            LiquidGlassBackdrop(
+                modifier = Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() },
+                background = {
+                    Canvas(Modifier.fillMaxSize()) {
+                        var y = 0
+                        while (y < size.height) {
+                            var x = 0
+                            while (x < size.width) {
+                                drawRect(
+                                    Color(red = (x / 8) % 256, green = (y / 8) % 256, blue = 64),
+                                    topLeft = Offset(x.toFloat(), y.toFloat()),
+                                    size = Size(8f, 8f),
+                                )
+                                x += 8
+                            }
+                            y += 8
+                        }
+                    }
+                },
+            ) {
+                Box(Modifier.offset { IntOffset(120, 400) }) {
+                    LiquidGlassSurface(
+                        modifier = Modifier
+                            .size(width = 240.dpValue, height = 120.dpValue)
+                            .onGloballyPositioned {
+                                surfaceTopLeft = it.positionInWindow()
+                                surfaceSize = Size(it.size.width.toFloat(), it.size.height.toFloat())
+                            },
+                        shape = RoundedCornerShape(50),
+                        tokens = LiquidGlassTokens(
+                            surfaceAlpha = 0f,
+                            elevation = 0.dpValue,
+                            borderWidth = 0.dpValue,
+                            blurStrength = 0f,
+                            refractionStrength = 0.96f,
+                            opticalDebugMode = mode,
+                        ),
+                    ) {}
+                }
+            }
+        }
+    }
+
+    private fun capture(debugMode: Float): Bitmap {
+        compose.runOnUiThread { mode = debugMode }
+        compose.waitForIdle()
+        SystemClock.sleep(400)
+        return InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    }
+
+    private fun screenOffset(): IntOffset {
+        val location = IntArray(2)
+        compose.activity.window.decorView.getLocationOnScreen(location)
+        return IntOffset(location[0], location[1])
+    }
+
+    /** Screen pixel at a fraction of the surface, plus its offset inside the backdrop. */
+    private fun probe(shot: Bitmap, fx: Float, fy: Float): Pair<Int, Offset> {
+        val point = surfaceTopLeft + Offset(surfaceSize.width * fx, surfaceSize.height * fy)
+        val screen = screenOffset()
+        val pixel = shot.getPixel(point.x.toInt() + screen.x, point.y.toInt() + screen.y)
+        return pixel to (point - origin)
+    }
+
+    private fun describe(pixel: Int) =
+        "rgb(${AndroidColor.red(pixel)}, ${AndroidColor.green(pixel)}, ${AndroidColor.blue(pixel)})"
+
+    private fun near(a: Int, b: Int) = abs(a - b) <= 4
+
+    @Test
+    fun shaderProbeReachesScreen() {
+        val (pixel, _) = probe(capture(5f), 0.5f, 0.5f)
+        assertTrue(
+            "Shader probe must be magenta, was ${describe(pixel)}",
+            AndroidColor.red(pixel) > 180 && AndroidColor.green(pixel) < 80 && AndroidColor.blue(pixel) > 180,
+        )
+    }
+
+    @Test
+    fun shiftSamplesTheBackdropToTheRight() {
+        val (pixel, at) = probe(capture(3f), 0.5f, 0.5f)
+        val shift = maxOf(0.96f * minOf(surfaceSize.width, surfaceSize.height) * 0.24f, 48f)
+        val expectedRed = ((at.x + shift).toInt() / 8) % 256
+        val expectedGreen = (at.y.toInt() / 8) % 256
+        assertTrue(
+            "Shift expected r=$expectedRed g=$expectedGreen, was ${describe(pixel)} (unshifted r=${at.x.toInt() / 8})",
+            near(AndroidColor.red(pixel), expectedRed) && near(AndroidColor.green(pixel), expectedGreen),
+        )
+    }
+}
+
+private val Int.dpValue get() = androidx.compose.ui.unit.Dp(this.toFloat())
