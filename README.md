@@ -2,7 +2,7 @@
 
 A reusable liquid-glass material and component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Renderer status (0.5.0-alpha01):** On Android 13+ the shared AGSL path approximates a convex, rounded-capsule liquid volume. It compresses backdrop samples toward the optical center, bends them toward the capsule interior near the contact edge, and adds restrained edge dispersion, a contact rim and localized reflections. Foreground Compose content is drawn after the material and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
+> **Renderer status (0.5.0-alpha01):** On Android 13+ the shared AGSL path approximates a convex liquid capsule. A signed-distance/normal field follows the entire rounded perimeter, so top, bottom, end caps and their transitions all bend and magnify backdrop detail. A dedicated perimeter-lens token controls this effect. A low-amplitude crown, restrained dispersion, contact rim and localized reflections add volume. Foreground Compose content is drawn afterwards and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
 
 ## Modules
 
@@ -66,11 +66,11 @@ LiquidGlassBackdrop(
 
 ## Optical model and limitations
 
-- API 33+: AGSL/RuntimeShader approximates a rounded capsule as a shallow convex liquid volume, with center magnification, inward contact-edge displacement, limited chromatic separation and localized reflections.
+- API 33+: AGSL/RuntimeShader approximates a convex capsule with a full-perimeter lens field. The nearest point and outward normal are evaluated at every pixel; a radial profile magnifies/deforms backdrop detail around the top, bottom, end caps and corner transitions.
 - API 31–32: native blur fallback.
 - API 26–30: translucent tint and edge fallback.
 
-The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Shape-aware arbitrary paths, measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample app is the visual test bench for comparing those effects on device.
+The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Arbitrary Shape path geometry, measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample app exposes independent controls for perimeter lens, refraction, blur, transparency, dispersion, reflections and optical thickness.
 
 ## Components
 
@@ -86,7 +86,7 @@ The optical shader is a real-time visual approximation, not a complete physical 
 
 ## Material parameters
 
-`LiquidGlassTokens` exposes normalized `blurStrength`, `refractionStrength`, `chromaticAberration`, `iridescence`, `opticalThickness`, `surfaceAlpha`, plus tint, highlight, edge, radius and elevation. Values are shared across components; the renderer does not implement one-off effects per component.
+`LiquidGlassTokens` exposes normalized `blurStrength`, `refractionStrength`, `perimeterLensStrength`, `chromaticAberration`, `iridescence`, `opticalThickness`, `surfaceAlpha`, plus tint, highlight, edge, radius and elevation. Values are shared across components; the renderer does not implement one-off effects per component.
 
 ## CI
 
