@@ -110,6 +110,27 @@ fun LiquidGlassSurface(
         } else null
     }
 
+    // Identity RenderEffect used to distinguish a padded-layer copy problem from
+    // a RuntimeShader input-coordinate problem. It must return the original input unchanged.
+    val identityProbeShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(
+                """
+                uniform shader background;
+                half4 main(float2 fragCoord) {
+                    return background.eval(fragCoord);
+                }
+                """.trimIndent(),
+            )
+        } else null
+    }
+    val identityProbeEffect = remember(identityProbeShader) {
+        identityProbeShader?.let { shader ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createEffectProbeEffect(shader)
+            else null
+        }
+    }
+
     val tintAlpha = (tokens.surfaceAlpha * 0.42f).coerceIn(0f, 0.20f)
     val glassFill = Brush.linearGradient(
         colorStops = arrayOf(
@@ -289,6 +310,39 @@ fun LiquidGlassSurface(
                     x = (margin - offsetInBackdrop.x.roundToInt()).toFloat(),
                     y = (margin - offsetInBackdrop.y.roundToInt()).toFloat(),
                 )
+
+                // Isolate the real-backdrop bridge:
+                // 11 = copy the real source into the padded layer, no RenderEffect.
+                // 12 = same copy, then pass it through an identity RuntimeShader.
+                if (tokens.opticalDebugMode > 10.5f && tokens.opticalDebugMode < 12.5f) {
+                    backdropRenderLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = paddedSize,
+                    ) {
+                        translate(backdropInLayer.x, backdropInLayer.y) {
+                            drawLayer(sourceLayer)
+                        }
+                    }
+                    backdropRenderLayer.topLeft = IntOffset.Zero
+                    backdropRenderLayer.renderEffect =
+                        if (tokens.opticalDebugMode < 11.5f) null else identityProbeEffect
+
+                    stageLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    stageLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = paddedSize,
+                    ) {
+                        drawLayer(backdropRenderLayer)
+                    }
+                    drawOnSurface {
+                        translate(-margin.toFloat(), -margin.toFloat()) {
+                            drawLayer(stageLayer)
+                        }
+                    }
+                    return@drawBehind
+                }
 
                 backdropRenderLayer.record(
                     density = this,
