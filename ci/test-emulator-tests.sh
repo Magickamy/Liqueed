@@ -62,7 +62,7 @@ case_run() {
   set +e
   PATH="$tmp/bin:$PATH" MOCK_MODE="$mode" MOCK_STATE="$state" MOCK_CALL_LOG="$calls" MOCK_GRADLE_CALL_LOG="$gradle_args" MOCK_TRANSIENT_DONE="$transient" \
     ANDROID_SERIAL=emulator-5554 ADB_TIMEOUT=2 ADB_RETRY_ATTEMPTS=2 ADB_RETRY_DELAY=1 \
-    BOOT_TIMEOUT=3 TEST_TIMEOUT=2 DISCONNECT_GRACE_SECONDS=4 POST_TEST_RECONNECT_TIMEOUT=4 POLL_SECONDS=1 \
+    BOOT_TIMEOUT=3 TEST_TIMEOUT=2 POST_TEST_RECONNECT_TIMEOUT=4 POLL_SECONDS=1 \
     OUT_DIR="$tmp/$name-out" bash "$root/ci/emulator-tests.sh" "$module"
   got=$?
   set -e
