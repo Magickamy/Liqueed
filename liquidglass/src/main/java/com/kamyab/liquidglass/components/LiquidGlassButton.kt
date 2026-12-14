@@ -31,7 +31,7 @@ fun LiquidGlassButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentDescription: String? = null,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Aurora,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
