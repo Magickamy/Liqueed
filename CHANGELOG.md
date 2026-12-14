@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-alpha08 — Synthetic-input RenderEffect probe
+
+- Added an isolated GraphicsLayer diagnostic that records a synthetic cyan surface and applies a minimal AGSL RuntimeShader RenderEffect expected to turn it magenta.
+- This test bypasses backdrop capture, production shader coordinates and optical calculations.
+- Moved the production shader's magenta diagnostic return to the start of main() so it bypasses all optical math.
+
+
 ## 0.5.0-alpha07 — Independent renderer diagnostics
 
 - Added a solid Compose draw probe that bypasses backdrop capture and all shader effects.
