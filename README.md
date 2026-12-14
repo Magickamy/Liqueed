@@ -2,7 +2,7 @@
 
 A reusable Liquid Glass-inspired component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Current renderer status:** Liqueed currently draws layered translucent surfaces, specular highlights, edge strokes and shadows. It does **not** capture the app window, blur arbitrary content behind a surface, or perform physically accurate backdrop refraction. The `blurStrength` and `refractionStrength` values are design hints for the current renderer.
+> **Renderer status (0.3.0-alpha01):** `LiquidGlassBackdrop` records the background content explicitly supplied by the host app. `LiquidGlassSurface` replays a blurred copy of that content on Android 12 (API 31) and later. Android 8–11 keep the translucent gradient/edge-highlight fallback. The provider does not capture the whole app window or unrelated sibling content, and `refractionStrength` does not yet perform physical pixel displacement.
 
 ## Modules
 
@@ -44,19 +44,31 @@ dependencies {
 }
 ```
 
-Example:
+Wrap a host-owned background and the glass content in `LiquidGlassBackdrop`:
 
 ```kotlin
-LiquidGlassCard(
-    modifier = Modifier.fillMaxWidth(),
-    tokens = LiquidGlassPresets.Aurora,
+LiquidGlassBackdrop(
+    modifier = Modifier.fillMaxSize(),
+    background = {
+        AppBackground() // Gradients, images and Compose content are supported.
+    },
 ) {
-    Text("Hello glass")
+    LiquidGlassCard(
+        modifier = Modifier.fillMaxWidth(),
+        tokens = LiquidGlassPresets.Aurora,
+    ) {
+        Text("Hello glass")
+    }
 }
 ```
 
+`LiquidGlassSurface` and the higher-level components automatically use the nearest backdrop provider. The normalized `blurStrength` token maps to a maximum blur radius of 24.dp on API 31+. Without a provider, or on API 26–30, components use the existing translucent fallback.
+
+The provider captures only its `background` slot. It does not sample arbitrary content outside that slot or the host window. Physical refraction/displacement is not implemented yet.
+
 ## Components
 
+- `LiquidGlassBackdrop`
 - `LiquidGlassSurface`
 - `LiquidGlassCard`
 - `LiquidGlassButton`
@@ -81,10 +93,7 @@ GitHub Actions builds the sample and library and runs JVM unit tests on pushes a
 
 ## Roadmap
 
-1. Stabilize the Compose API and automated build.
-2. Add device-level visual tests and accessibility coverage.
-3. Prototype a separate Android 13+ shader renderer with graceful fallbacks.
-4. Evaluate true backdrop capture/refraction approaches and their performance costs before exposing them as a stable API.
+See [ROADMAP.md](ROADMAP.md).
 
 ## License
 

@@ -7,8 +7,10 @@ import androidx.compose.ui.unit.dp
 /**
  * Design tokens shared by Liqueed components.
  *
- * Strength values are normalized hints for the current renderer. They do not guarantee
- * real-time backdrop blur or physically accurate refraction.
+ * `blurStrength` is normalized from 0 to 1. Inside [com.kamyab.liquidglass.core.LiquidGlassBackdrop],
+ * it controls backdrop blur up to 24.dp on Android 12+; without a provider or on older devices,
+ * the library falls back to its translucent renderer. `refractionStrength` still influences
+ * edge styling only and does not perform physical pixel displacement.
  */
 data class LiquidGlassTokens(
     val tint: Color = Color(0xFFB9D7FF),
