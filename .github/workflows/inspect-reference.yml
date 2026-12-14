@@ -1,0 +1,31 @@
+name: Inspect Liquid Glass Reference
+
+on:
+  push:
+    branches:
+      - inspect/reference-video
+
+permissions:
+  contents: read
+
+jobs:
+  extract-reference-frames:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Extract representative frames
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          mkdir -p reference-frames
+          ffmpeg -i Testies/refrence.mp4 -vf "fps=1/0.75,scale=480:-1,tile=3x3:padding=16:margin=16" -frames:v 1 reference-frames/contact-sheet.jpg
+          ffmpeg -i Testies/refrence.mp4 -vf "fps=1/0.5,scale=720:-1" -frames:v 12 reference-frames/frame-%02d.jpg
+      - name: Upload reference frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: liqueed-reference-frames
+          path: reference-frames/
+          retention-days: 7
