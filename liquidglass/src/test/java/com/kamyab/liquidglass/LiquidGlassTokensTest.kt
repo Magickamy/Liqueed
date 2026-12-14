@@ -19,6 +19,7 @@ class LiquidGlassTokensTest {
             assertTrue(preset.chromaticAberration in 0f..1f)
             assertTrue(preset.iridescence in 0f..1f)
             assertTrue(preset.opticalThickness in 0f..1f)
+            assertTrue(preset.perimeterLensStrength in 0f..1f)
         }
     }
 }
