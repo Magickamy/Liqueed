@@ -160,10 +160,12 @@ private fun DeviceTestScreen() {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 scenes.forEach { scene ->
                     LiquidGlassPill(
-                        Modifier.weight(1f).heightIn(min = 46.dp).clickable {
-                            sceneName = scene.name
-                            customImage = null
-                        },
+                        Modifier.weight(1f).heightIn(min = 46.dp)
+                            .testTag("scene-${scene.name}")
+                            .clickable {
+                                sceneName = scene.name
+                                customImage = null
+                            },
                         tokens = if (customImage == null && sceneName == scene.name) {
                             LiquidGlassPresets.Aurora
                         } else LiquidGlassPresets.Frosted,
@@ -325,7 +327,7 @@ private fun DeviceTestScreen() {
                     debugMode = "Material"
                     enabled = true
                 },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("reset-reference-material"),
                 tokens = tokens,
             ) {
                 Text(
