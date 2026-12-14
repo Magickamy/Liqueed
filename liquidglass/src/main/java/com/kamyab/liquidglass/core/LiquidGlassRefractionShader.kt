@@ -66,16 +66,16 @@ internal object LiquidGlassRefractionShader {
             float2 diagonalA = float2(diagonalRadius, diagonalRadius);
             float2 diagonalB = float2(diagonalRadius, -diagonalRadius);
 
-            // Normalized 9-tap kernel. Blur radius is independent of refraction strength.
-            half4 blurred = centerSample * 0.25;
+            // Normalized 9-tap Gaussian-like kernel. Blur radius is independent of refraction strength.
+            half4 blurred = centerSample * 0.28;
             blurred += background.eval(point + axisX) * 0.10;
             blurred += background.eval(point - axisX) * 0.10;
             blurred += background.eval(point + axisY) * 0.10;
             blurred += background.eval(point - axisY) * 0.10;
-            blurred += background.eval(point + diagonalA) * 0.10;
-            blurred += background.eval(point - diagonalA) * 0.10;
-            blurred += background.eval(point + diagonalB) * 0.10;
-            blurred += background.eval(point - diagonalB) * 0.10;
+            blurred += background.eval(point + diagonalA) * 0.08;
+            blurred += background.eval(point - diagonalA) * 0.08;
+            blurred += background.eval(point + diagonalB) * 0.08;
+            blurred += background.eval(point - diagonalB) * 0.08;
             return blurred;
         }
 
