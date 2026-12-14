@@ -40,7 +40,7 @@ import com.kamyab.liquidglass.theme.LiquidGlassTokens
  * Draws the shared Liqueed liquid-volume material.
  *
  * On Android 13+ the recorded host backdrop passes through a rounded-capsule dome model:
- * optical-center compression, inward contact-edge bending, restrained dispersion and
+ * optical-center compression, continuous perimeter magnification, inward contact-edge bending, restrained dispersion and
  * localized reflections. Android 12 uses native blur; older devices use a translucent fallback.
  * Only the provider's explicit background slot is sampled.
  */
@@ -159,6 +159,10 @@ fun LiquidGlassSurface(
                         )
                         refractionShader.setFloatUniform("uIridescence", tokens.iridescence)
                         refractionShader.setFloatUniform("uOpticalThickness", tokens.opticalThickness)
+                        refractionShader.setFloatUniform(
+                            "uPerimeterLensStrength",
+                            tokens.perimeterLensStrength,
+                        )
                         refractionShader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
                         backdropRenderLayer.renderEffect = refractionEffect
                     } else {
