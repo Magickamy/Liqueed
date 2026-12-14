@@ -20,6 +20,10 @@ fun LiquidGlassPill(
     content: @Composable BoxScope.() -> Unit,
 ) {
     LiquidGlassSurface(modifier.defaultMinSize(minHeight = 52.dp), CircleShape, tokens) {
-        Box(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), contentAlignment = Alignment.Center, content = content)
+        Box(
+            Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
     }
 }
