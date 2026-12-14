@@ -38,6 +38,7 @@ MOCK
 
 cat > "$tmp/bin/gradle" <<'MOCK'
 #!/usr/bin/env bash
+printf '%s\n' "$@" > "$MOCK_GRADLE_CALL_LOG"
 case "$MOCK_MODE" in
   ok) exit 0 ;;
   testfail) exit 1 ;;
@@ -51,10 +52,10 @@ chmod +x "$tmp/bin/adb" "$tmp/bin/gradle"
 case_run() {
   name="$1"; expected="$2"; mode="$3"; module=liquidglass
   if (( $# >= 4 )); then module="$4"; fi
-  state="$tmp/$name.state"; calls="$tmp/$name.calls"
+  state="$tmp/$name.state"; calls="$tmp/$name.calls"; gradle_args="$tmp/$name.gradle-args"
   echo device > "$state"
   set +e
-  PATH="$tmp/bin:$PATH" MOCK_MODE="$mode" MOCK_STATE="$state" MOCK_CALL_LOG="$calls" \
+  PATH="$tmp/bin:$PATH" MOCK_MODE="$mode" MOCK_STATE="$state" MOCK_CALL_LOG="$calls" MOCK_GRADLE_CALL_LOG="$gradle_args" \
     ANDROID_SERIAL=emulator-5554 ADB_TIMEOUT=2 BOOT_TIMEOUT=3 TEST_TIMEOUT=2 POLL_SECONDS=1 \
     OUT_DIR="$tmp/$name-out" bash "$root/ci/emulator-tests.sh" "$module"
   got=$?
@@ -65,6 +66,12 @@ case_run() {
 
 case_run ok 0 ok
 case_run sample 0 ok sample
+case_run all 0 ok all
+if ! grep -Fxq ':liquidglass:connectedDebugAndroidTest' "$tmp/all.gradle-args" || \
+   ! grep -Fxq ':sample:connectedDebugAndroidTest' "$tmp/all.gradle-args"; then
+  echo "all: expected both instrumentation tasks in one Gradle invocation" >&2
+  exit 1
+fi
 case_run testfail 1 testfail
 case_run dies 70 dies
 case_run hang 124 hang
