@@ -235,7 +235,7 @@ private fun DeviceTestScreen() {
                     "Brush" -> "Standalone AGSL ShaderBrush — bypasses backdrop and RenderEffect"
                     "Shader" -> "Production optical RuntimeShader probe through RenderEffect"
                     "FX" -> "Synthetic cyan layer -> simple AGSL RenderEffect; magenta means applied"
-                    "Core" -> "Synthetic cyan layer -> production optical shader; isolates production shader from backdrop capture"
+                    "Core" -> "Synthetic cyan layer -> production shader raw sample; cyan means child sampling works"
                     else -> "Full liquid material"
                 },
                 color = Color.White.copy(alpha = 0.72f),
@@ -330,7 +330,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha09 · Optical engine test",
+                "Liqueed · 0.5.0-alpha10 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
