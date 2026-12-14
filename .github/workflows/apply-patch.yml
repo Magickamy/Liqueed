@@ -29,6 +29,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          token: ${{ secrets.LIQUEED_PAT }}
+          persist-credentials: true
 
       - name: Validate and apply patch
         shell: bash
