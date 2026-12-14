@@ -37,14 +37,12 @@ import com.kamyab.liquidglass.theme.LiquidGlassPresets
 import com.kamyab.liquidglass.theme.LiquidGlassTokens
 
 /**
- * Draws a shared optical glass material.
+ * Draws the shared Liqueed liquid-volume material.
  *
- * Inside [LiquidGlassBackdrop], Android 13+ uses AGSL for edge-volume refraction, selective
- * chromatic separation and spectral/rim response. Android 12 uses native blur; older versions
- * use the translucent fallback. Only the provider's explicit background slot is sampled.
- *
- * The first optical geometry model approximates [shape] as a rounded rectangle. Arbitrary
- * path-aware normals and physically based multi-layer transmission are not claimed.
+ * On Android 13+ the recorded host backdrop passes through a rounded-capsule dome model:
+ * optical-center compression, inward contact-edge bending, restrained dispersion and
+ * localized reflections. Android 12 uses native blur; older devices use a translucent fallback.
+ * Only the provider's explicit background slot is sampled.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -68,28 +66,33 @@ fun LiquidGlassSurface(
         } else null
     }
 
-    val tintAlpha = (tokens.surfaceAlpha * 0.54f + tokens.blurStrength * 0.045f)
-        .coerceIn(0f, 0.38f)
-    val edgeAlpha = (0.52f + tokens.refractionStrength * 0.32f).coerceIn(0f, 0.92f)
-
+    val tintAlpha = (tokens.surfaceAlpha * 0.46f + tokens.blurStrength * 0.035f)
+        .coerceIn(0f, 0.30f)
     val glassFill = Brush.linearGradient(
         colorStops = arrayOf(
-            0.0f to tokens.highlight.copy(alpha = 0.13f),
+            0.0f to Color.White.copy(alpha = 0.10f),
             0.24f to tokens.tint.copy(alpha = tintAlpha),
-            0.70f to tokens.tint.copy(alpha = tintAlpha * 0.42f),
-            1.0f to Color.White.copy(alpha = 0.035f),
+            0.70f to tokens.tint.copy(alpha = tintAlpha * 0.38f),
+            1.0f to Color.White.copy(alpha = 0.025f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
     )
-
-    val edgeStroke = Brush.linearGradient(
+    val innerGloss = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.0f to tokens.highlight.copy(alpha = 0.96f),
-            0.28f to Color(0xFF9DEBFF).copy(alpha = edgeAlpha),
-            0.58f to Color(0xFFE8B9FF).copy(alpha = edgeAlpha * 0.72f),
-            0.82f to tokens.edge.copy(alpha = edgeAlpha),
-            1.0f to Color(0xFFFFD6B2).copy(alpha = edgeAlpha * 0.62f),
+            0.0f to Color.White.copy(alpha = 0.105f),
+            0.13f to Color.White.copy(alpha = 0.035f),
+            0.48f to Color.Transparent,
+            0.84f to tokens.tint.copy(alpha = 0.035f),
+            1.0f to tokens.shadow.copy(alpha = 0.17f),
+        ),
+    )
+    val contactRim = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to Color.White.copy(alpha = 0.88f),
+            0.30f to Color(0xFFD8F1FF).copy(alpha = 0.72f),
+            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.58f),
+            1.0f to Color.White.copy(alpha = 0.78f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
@@ -136,27 +139,23 @@ fun LiquidGlassSurface(
                         val shortSide = minOf(size.width, size.height)
                         val cornerRadiusPx = tokens.radius.toPx()
                             .coerceAtMost(shortSide * 0.5f)
-                        val edgeBandPx = maxOf(cornerRadiusPx * 0.82f, shortSide * 0.30f, 10f)
+                        val edgeBandPx = maxOf(shortSide * 0.44f, cornerRadiusPx * 1.25f, 10f)
 
                         refractionShader.setFloatUniform(
                             "uSurfaceOrigin",
                             surfaceOrigin.x,
                             surfaceOrigin.y,
                         )
-                        refractionShader.setFloatUniform(
-                            "uSurfaceSize",
-                            size.width,
-                            size.height,
-                        )
+                        refractionShader.setFloatUniform("uSurfaceSize", size.width, size.height)
                         refractionShader.setFloatUniform("uCornerRadius", cornerRadiusPx)
                         refractionShader.setFloatUniform(
                             "uRefractionPx",
-                            tokens.refractionStrength * shortSide * 0.25f,
+                            tokens.refractionStrength * shortSide * 0.115f,
                         )
                         refractionShader.setFloatUniform("uEdgeBandPx", edgeBandPx)
                         refractionShader.setFloatUniform(
                             "uChromaticPx",
-                            tokens.chromaticAberration * tokens.refractionStrength * shortSide * 0.11f,
+                            tokens.chromaticAberration * 0.85f,
                         )
                         refractionShader.setFloatUniform("uIridescence", tokens.iridescence)
                         refractionShader.setFloatUniform("uOpticalThickness", tokens.opticalThickness)
@@ -171,21 +170,12 @@ fun LiquidGlassSurface(
                             )
                         } else null
                     }
-
                     drawLayer(backdropRenderLayer)
                 }
             }
             .background(glassFill)
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.White.copy(alpha = 0.105f),
-                    0.16f to Color.White.copy(alpha = 0.025f),
-                    0.48f to Color.Transparent,
-                    0.86f to tokens.tint.copy(alpha = 0.035f),
-                    1.0f to tokens.shadow.copy(alpha = 0.20f),
-                )
-            )
-            .border(tokens.borderWidth, edgeStroke, shape)
+            .background(innerGloss)
+            .border(tokens.borderWidth, contactRim, shape)
             .padding(1.dp),
         content = content,
     )
