@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-alpha05 — Backdrop sampling bounds
+
+- Clamp every AGSL backdrop sample, including blur taps and chromatic offsets, to the captured backdrop's pixel bounds.
+- Keep sampling outside the glass silhouette enabled so perimeter refraction can still pull in surrounding backdrop pixels.
+- Preserve the existing optical field, corner radii, material parameters and lighting from alpha04.
+
+
 ## 0.5.0-alpha04 — Renderer diagnostic build
 
 - Added raw-backdrop, blur-only, fixed-shift and lens-only AGSL diagnostic passes.
