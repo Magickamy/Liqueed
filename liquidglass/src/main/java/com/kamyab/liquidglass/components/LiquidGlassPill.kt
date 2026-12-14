@@ -16,7 +16,7 @@ import com.kamyab.liquidglass.theme.LiquidGlassTokens
 @Composable
 fun LiquidGlassPill(
     modifier: Modifier = Modifier,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Aurora,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
     content: @Composable BoxScope.() -> Unit,
 ) {
     LiquidGlassSurface(modifier.defaultMinSize(minHeight = 52.dp), CircleShape, tokens) {
