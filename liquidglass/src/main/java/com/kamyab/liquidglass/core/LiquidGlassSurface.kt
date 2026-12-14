@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -22,10 +21,13 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -147,20 +149,37 @@ fun LiquidGlassSurface(
                 ambientColor = tokens.shadow,
                 spotColor = tokens.shadow,
             )
-            .clip(shape)
             .drawBehind {
+                // Important: capture and process the backdrop before applying the surface clip.
+                // If Modifier.clip(shape) is active while a padded GraphicsLayer is recorded,
+                // Compose carries that surface-local clip into the padded coordinate space.
+                // That clips away the very pixels the refraction shader needs to sample.
+                val shapeOutline = shape.createOutline(size, layoutDirection, this)
+                val surfaceClipPath = when (shapeOutline) {
+                    is Outline.Rectangle -> null
+                    is Outline.Rounded -> Path().apply { addRoundRect(shapeOutline.roundRect) }
+                    is Outline.Generic -> shapeOutline.path
+                }
+
+                fun drawOnSurface(block: DrawScope.() -> Unit) {
+                    val path = surfaceClipPath
+                    if (path == null) block() else clipPath(path, block = block)
+                }
+
                 // Diagnostics that deliberately bypass backdrop capture and RenderEffect.
                 // Solid tests Compose draw/state propagation; Brush tests AGSL RuntimeShader.
                 if (tokens.opticalDebugMode > 6.5f && tokens.opticalDebugMode < 7.5f) {
-                    drawRect(Color.Magenta)
+                    drawOnSurface { drawRect(Color.Magenta) }
                     return@drawBehind
                 }
                 if (tokens.opticalDebugMode > 5.5f && tokens.opticalDebugMode < 6.5f) {
-                    val brush = directProbeBrush
-                    if (brush != null) {
-                        drawRect(brush = brush)
-                    } else {
-                        drawRect(Color.Red)
+                    drawOnSurface {
+                        val brush = directProbeBrush
+                        if (brush != null) {
+                            drawRect(brush = brush)
+                        } else {
+                            drawRect(Color.Red)
+                        }
                     }
                     return@drawBehind
                 }
@@ -181,7 +200,7 @@ fun LiquidGlassSurface(
                     }
                     backdropRenderLayer.topLeft = IntOffset.Zero
                     backdropRenderLayer.renderEffect = effectProbeEffect
-                    drawLayer(backdropRenderLayer)
+                    drawOnSurface { drawLayer(backdropRenderLayer) }
                     return@drawBehind
                 }
 
@@ -221,7 +240,7 @@ fun LiquidGlassSurface(
                         )
                         backdropRenderLayer.topLeft = IntOffset.Zero
                         backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
-                        drawLayer(backdropRenderLayer)
+                        drawOnSurface { drawLayer(backdropRenderLayer) }
                     }
                     return@drawBehind
                 }
@@ -237,7 +256,7 @@ fun LiquidGlassSurface(
                     when {
                         sourceLayer == null -> drawRect(Color.Red)
                         sourceLayer.size == IntSize.Zero -> drawRect(Color.Yellow)
-                        else -> {
+                        else -> drawOnSurface {
                             translate(-offsetInBackdrop.x, -offsetInBackdrop.y) {
                                 drawLayer(sourceLayer)
                             }
@@ -347,10 +366,13 @@ fun LiquidGlassSurface(
                 ) {
                     drawLayer(backdropRenderLayer)
                 }
-                translate(-margin.toFloat(), -margin.toFloat()) {
-                    drawLayer(stageLayer)
+                drawOnSurface {
+                    translate(-margin.toFloat(), -margin.toFloat()) {
+                        drawLayer(stageLayer)
+                    }
                 }
             }
+            .clip(shape)
             .then(
                 if (tokens.opticalDebugMode == 0f) {
                     Modifier.background(glassFill).background(innerGloss)
