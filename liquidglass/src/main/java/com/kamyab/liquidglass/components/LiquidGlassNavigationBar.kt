@@ -15,7 +15,7 @@ import com.kamyab.liquidglass.theme.LiquidGlassTokens
 @Composable
 fun LiquidGlassNavigationBar(
     modifier: Modifier = Modifier,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Aurora,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
     content: @Composable BoxScope.() -> Unit,
 ) {
     LiquidGlassSurface(modifier.fillMaxWidth(), RoundedCornerShape(30.dp), tokens) {
