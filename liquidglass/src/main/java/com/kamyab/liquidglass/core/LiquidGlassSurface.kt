@@ -214,7 +214,9 @@ fun LiquidGlassSurface(
                         shader.setFloatUniform("uOpticalThickness", 1f)
                         shader.setFloatUniform("uPerimeterLensStrength", 1f)
                         shader.setFloatUniform("uBlurRadiusPx", 0f)
-                        shader.setFloatUniform("uDebugMode", 5f)
+                        // Debug mode 1 returns the production shader's raw child input.
+                        // A cyan result proves this shader can read the synthetic layer.
+                        shader.setFloatUniform("uDebugMode", 1f)
                         shader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
                     }
                     backdropRenderLayer.topLeft = IntOffset.Zero
