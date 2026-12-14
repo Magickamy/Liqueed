@@ -22,6 +22,7 @@ internal object LiquidGlassRefractionShader {
         uniform float uOpticalThickness;
         uniform float uPerimeterLensStrength;
         uniform float uBlurRadiusPx;
+        uniform float uDebugMode;
         uniform float2 uLightDirection;
 
         float radiusForPoint(float2 p) {
@@ -129,6 +130,22 @@ internal object LiquidGlassRefractionShader {
             sampleLocal = mix(sampleLocal, radialCornerSample, cornerMask * 0.82);
 
             float2 samplePoint = surfaceCenter + sampleLocal;
+
+            // Diagnostic modes isolate the backdrop bridge from the optical math:
+            // 1 = raw source, 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
+            if (uDebugMode > 0.5 && uDebugMode < 1.5) {
+                return background.eval(fragCoord);
+            }
+            if (uDebugMode > 1.5 && uDebugMode < 2.5) {
+                return sampleBlurredBackdrop(fragCoord);
+            }
+            if (uDebugMode > 2.5 && uDebugMode < 3.5) {
+                return background.eval(fragCoord + float2(max(uRefractionPx, 48.0), 0.0));
+            }
+            if (uDebugMode > 3.5 && uDebugMode < 4.5) {
+                return background.eval(samplePoint);
+            }
+
             half4 baseSample = sampleBlurredBackdrop(samplePoint);
 
             // Low-amplitude dispersion is applied only to the highly curved boundary zone.
