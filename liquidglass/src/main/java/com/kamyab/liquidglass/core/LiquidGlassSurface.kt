@@ -2,7 +2,6 @@ package com.kamyab.liquidglass.core
 
 import android.graphics.RenderEffect as PlatformRenderEffect
 import android.graphics.RuntimeShader
-import android.graphics.Shader as PlatformShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
@@ -37,62 +36,61 @@ import com.kamyab.liquidglass.theme.LiquidGlassPresets
 import com.kamyab.liquidglass.theme.LiquidGlassTokens
 
 /**
- * Draws the shared Liqueed liquid-volume material.
+ * Shared liquid-volume material for every Liqueed surface.
  *
- * On Android 13+ the recorded host backdrop passes through a rounded-capsule dome model:
- * optical-center compression, continuous perimeter magnification, inward contact-edge bending, restrained dispersion and
- * localized reflections. Android 12 uses native blur; older devices use a translucent fallback.
- * Only the provider's explicit background slot is sampled.
+ * API 33+ uses the same AGSL perimeter-lens and shader-space blur field for all shapes.
+ * API 31–32 uses native blur; API 26–30 uses a translucent fallback.
+ * Only the explicit host-provided backdrop slot is sampled.
  */
 @Composable
 fun LiquidGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Frosted,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = LocalLiquidGlassBackdrop.current
     val backdropRenderLayer = rememberGraphicsLayer()
     val surfacePosition = remember { mutableStateOf(Offset.Zero) }
     val density = LocalDensity.current
-    val blurRadiusPx = with(density) { tokens.blurStrength * 24.dp.toPx() }
+    val blurRadiusPx = with(density) { tokens.blurStrength * 30.dp.toPx() }
 
     val refractionShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createRefractionShader() else null
     }
-    val refractionEffect = remember(refractionShader, blurRadiusPx) {
+    val refractionEffect = remember(refractionShader) {
         if (refractionShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            createRefractionEffect(refractionShader, blurRadiusPx)
+            createRefractionEffect(refractionShader)
         } else null
     }
 
-    val tintAlpha = (tokens.surfaceAlpha * 0.46f + tokens.blurStrength * 0.035f)
-        .coerceIn(0f, 0.30f)
+    val tintAlpha = (tokens.surfaceAlpha * 0.40f + tokens.blurStrength * 0.025f)
+        .coerceIn(0f, 0.24f)
     val glassFill = Brush.linearGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = 0.10f),
+            0.0f to Color.White.copy(alpha = 0.075f),
             0.24f to tokens.tint.copy(alpha = tintAlpha),
-            0.70f to tokens.tint.copy(alpha = tintAlpha * 0.38f),
-            1.0f to Color.White.copy(alpha = 0.025f),
+            0.70f to tokens.tint.copy(alpha = tintAlpha * 0.34f),
+            1.0f to Color.White.copy(alpha = 0.018f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
     )
     val innerGloss = Brush.verticalGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = 0.105f),
-            0.13f to Color.White.copy(alpha = 0.035f),
-            0.48f to Color.Transparent,
-            0.84f to tokens.tint.copy(alpha = 0.035f),
-            1.0f to tokens.shadow.copy(alpha = 0.17f),
+            0.0f to Color.White.copy(alpha = 0.12f),
+            0.12f to Color.White.copy(alpha = 0.025f),
+            0.46f to Color.Transparent,
+            0.84f to tokens.tint.copy(alpha = 0.025f),
+            1.0f to tokens.shadow.copy(alpha = 0.14f),
         ),
     )
     val contactRim = Brush.linearGradient(
         colorStops = arrayOf(
-            0.0f to Color.White.copy(alpha = 0.88f),
-            0.30f to Color(0xFFD8F1FF).copy(alpha = 0.72f),
-            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.58f),
-            1.0f to Color.White.copy(alpha = 0.78f),
+            0.0f to Color.White.copy(alpha = 0.68f),
+            0.28f to Color(0xFFD8F1FF).copy(alpha = 0.54f),
+            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.38f),
+            1.0f to Color.White.copy(alpha = 0.62f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
@@ -139,7 +137,7 @@ fun LiquidGlassSurface(
                         val shortSide = minOf(size.width, size.height)
                         val cornerRadiusPx = tokens.radius.toPx()
                             .coerceAtMost(shortSide * 0.5f)
-                        val edgeBandPx = maxOf(shortSide * 0.44f, cornerRadiusPx * 1.25f, 10f)
+                        val edgeBandPx = maxOf(shortSide * 0.54f, cornerRadiusPx * 1.35f, 12f)
 
                         refractionShader.setFloatUniform(
                             "uSurfaceOrigin",
@@ -150,12 +148,12 @@ fun LiquidGlassSurface(
                         refractionShader.setFloatUniform("uCornerRadius", cornerRadiusPx)
                         refractionShader.setFloatUniform(
                             "uRefractionPx",
-                            tokens.refractionStrength * shortSide * 0.115f,
+                            tokens.refractionStrength * shortSide * 0.22f,
                         )
                         refractionShader.setFloatUniform("uEdgeBandPx", edgeBandPx)
                         refractionShader.setFloatUniform(
                             "uChromaticPx",
-                            tokens.chromaticAberration * 0.85f,
+                            tokens.chromaticAberration * 0.65f,
                         )
                         refractionShader.setFloatUniform("uIridescence", tokens.iridescence)
                         refractionShader.setFloatUniform("uOpticalThickness", tokens.opticalThickness)
@@ -163,6 +161,8 @@ fun LiquidGlassSurface(
                             "uPerimeterLensStrength",
                             tokens.perimeterLensStrength,
                         )
+                        refractionShader.setFloatUniform("uBlurRadiusPx", blurRadiusPx)
+                        refractionShader.setFloatUniform("uBlurStrength", tokens.blurStrength)
                         refractionShader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
                         backdropRenderLayer.renderEffect = refractionEffect
                     } else {
@@ -192,16 +192,7 @@ private fun createRefractionShader(): RuntimeShader =
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private fun createRefractionEffect(
     shader: RuntimeShader,
-    blurRadiusPx: Float,
 ): androidx.compose.ui.graphics.RenderEffect {
     val refraction = PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
-    val combined = if (blurRadiusPx > 0f) {
-        val blur = PlatformRenderEffect.createBlurEffect(
-            blurRadiusPx,
-            blurRadiusPx,
-            PlatformShader.TileMode.DECAL,
-        )
-        PlatformRenderEffect.createChainEffect(refraction, blur)
-    } else refraction
-    return combined.asComposeRenderEffect()
+    return refraction.asComposeRenderEffect()
 }
