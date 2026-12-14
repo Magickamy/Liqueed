@@ -252,7 +252,7 @@ private fun DeviceTestScreen() {
                     customImage = null
                     preset = "Aurora"
                     opacity = 0.07f
-                    refraction = 0.94f
+                    refraction = 0.96f
                     blur = 0.24f
                     chromatic = 0.10f
                     iridescence = 0.24f
@@ -284,7 +284,6 @@ private fun VoiceCapsulePreview(tokens: LiquidGlassTokens) {
     val capsuleTokens = tokens.copy(
         radius = 48.dp,
         elevation = 24.dp,
-        surfaceAlpha = 0.08f,
         blurStrength = tokens.blurStrength,
         surfaceAlpha = tokens.surfaceAlpha,
         opticalThickness = tokens.opticalThickness,
