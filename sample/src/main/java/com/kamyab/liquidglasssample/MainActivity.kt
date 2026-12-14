@@ -312,7 +312,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha04 · Optical engine test",
+                "Liqueed · 0.5.0-alpha05 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
