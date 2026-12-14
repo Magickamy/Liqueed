@@ -51,6 +51,7 @@ private data class Scene(
 )
 
 private val scenes = listOf(
+    Scene("Ref Field", listOf(Color(0xFF8ED1DD), Color(0xFFB7D7AD), Color(0xFF2F713D)), listOf(Color(0xFF1E9B62), Color(0xFFB6E9E8), Color(0xFF235E35))),
     Scene("Aurora", listOf(Color(0xFF071525), Color(0xFF174B66), Color(0xFF493A70)), listOf(Color(0xFF54D6D0), Color(0xFF9A72E8), Color(0xFFFFB66E))),
     Scene("Sunset", listOf(Color(0xFF29132F), Color(0xFF8A354B), Color(0xFFE58A50)), listOf(Color(0xFFFFC078), Color(0xFFE95F80), Color(0xFF7C69D8))),
     Scene("Ocean", listOf(Color(0xFF041B32), Color(0xFF075B78), Color(0xFF39A6A5)), listOf(Color(0xFF69E1E2), Color(0xFF3986D8), Color(0xFFB2F0D8))),
@@ -60,7 +61,7 @@ private val scenes = listOf(
 @Composable
 private fun DeviceTestScreen() {
     val context = LocalContext.current
-    var sceneName by remember { mutableStateOf("Aurora") }
+    var sceneName by remember { mutableStateOf("Ref Field") }
     var customImage by remember { mutableStateOf<Uri?>(null) }
     val bitmap = remember(customImage) {
         customImage?.let { uri ->
@@ -138,6 +139,7 @@ private fun DeviceTestScreen() {
 
             SectionLabel("ONE MATERIAL · MULTIPLE SHAPES")
             MaterialShapeGallery(tokens)
+            WeatherGlassPreview(tokens)
 
             SectionLabel("BACKDROP")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -248,9 +250,9 @@ private fun DeviceTestScreen() {
 
             LiquidGlassButton(
                 onClick = {
-                    sceneName = "Aurora"
+                    sceneName = "Ref Field"
                     customImage = null
-                    preset = "Aurora"
+                    preset = "Clear"
                     opacity = 0.07f
                     refraction = 0.96f
                     blur = 0.24f
@@ -270,7 +272,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha02 · Device test build",
+                "Liqueed · 0.5.0-alpha03 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -364,6 +366,60 @@ private fun MaterialShapeGallery(tokens: LiquidGlassTokens) {
 }
 
 @Composable
+private fun WeatherGlassPreview(tokens: LiquidGlassTokens) {
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth().height(166.dp),
+        shape = RoundedCornerShape(28.dp),
+        tokens = tokens.copy(radius = 28.dp),
+    ) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("SUNDAY  ·  APRIL 12", color = Color.White.copy(alpha = 0.88f), fontSize = 11.sp, letterSpacing = 1.2.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("28°", color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Light)
+                        Text("C", color = Color.White.copy(alpha = 0.92f), fontSize = 27.sp, modifier = Modifier.padding(bottom = 7.dp, start = 3.dp))
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Canvas(Modifier.size(34.dp)) {
+                        drawCircle(Color(0xFFFFF3C4), radius = size.minDimension * 0.23f)
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        for (i in 0 until 8) {
+                            val angle = i * (Math.PI.toFloat() / 4f)
+                            val start = Offset(center.x + kotlin.math.cos(angle) * size.minDimension * 0.32f, center.y + kotlin.math.sin(angle) * size.minDimension * 0.32f)
+                            val end = Offset(center.x + kotlin.math.cos(angle) * size.minDimension * 0.46f, center.y + kotlin.math.sin(angle) * size.minDimension * 0.46f)
+                            drawLine(Color(0xFFFFF3C4), start, end, strokeWidth = 1.5.dp.toPx())
+                        }
+                    }
+                    Text("Feels like 26°", color = Color.White, fontSize = 11.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").forEachIndexed { index, day ->
+                    Text(
+                        day,
+                        color = if (index == 3) Color(0xFF153F36) else Color.White.copy(alpha = 0.92f),
+                        fontSize = 10.sp,
+                        fontWeight = if (index == 3) FontWeight.Bold else FontWeight.Medium,
+                        modifier = Modifier
+                            .background(if (index == 3) Color.White.copy(alpha = 0.92f) else Color.Transparent, RoundedCornerShape(11.dp))
+                            .padding(horizontal = 7.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MicrophoneGlyph() {
     Canvas(Modifier.size(width = 22.dp, height = 30.dp)) {
         val cx = size.width / 2f
@@ -439,6 +495,70 @@ private fun DiagnosticLine(label: String, value: String) {
 @Composable
 private fun SceneBackground(scene: Scene) {
     Canvas(Modifier.fillMaxSize()) {
+        if (scene.name == "Ref Field") {
+            val horizon = size.height * 0.43f
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color(0xFF8FD4E0),
+                    0.38f to Color(0xFFB9D9CF),
+                    0.43f to Color(0xFF9DC98E),
+                    1.0f to Color(0xFF285D35),
+                )
+            )
+            drawLine(
+                color = Color(0xFFE7F7E8).copy(alpha = 0.8f),
+                start = Offset(0f, horizon),
+                end = Offset(size.width, horizon),
+                strokeWidth = 2.dp.toPx(),
+            )
+            val stepX = 28.dp.toPx()
+            var x = 0f
+            while (x <= size.width) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.20f),
+                    start = Offset(x, 0f),
+                    end = Offset(x, size.height),
+                    strokeWidth = 0.65.dp.toPx(),
+                )
+                x += stepX
+            }
+            val stepY = 28.dp.toPx()
+            var y = 0f
+            while (y <= size.height) {
+                drawLine(
+                    color = Color.White.copy(alpha = 0.14f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 0.65.dp.toPx(),
+                )
+                y += stepY
+            }
+            var blade = 0
+            while (blade < 180) {
+                val bx = size.width * blade / 180f
+                val height = size.height * (0.05f + ((blade * 37) % 17) / 180f)
+                drawLine(
+                    color = Color(0xFFB7E28B).copy(alpha = 0.34f),
+                    start = Offset(bx, size.height),
+                    end = Offset(bx + ((blade % 5) - 2) * 7f, size.height - height),
+                    strokeWidth = 0.8.dp.toPx(),
+                )
+                blade++
+            }
+            drawCircle(
+                color = Color.White.copy(alpha = 0.62f),
+                radius = 52.dp.toPx(),
+                center = Offset(size.width * 0.18f, size.height * 0.68f),
+                style = Stroke(width = 1.2.dp.toPx()),
+            )
+            drawCircle(
+                color = Color(0xFF174E63).copy(alpha = 0.70f),
+                radius = 34.dp.toPx(),
+                center = Offset(size.width * 0.78f, size.height * 0.75f),
+                style = Stroke(width = 1.2.dp.toPx()),
+            )
+            return@Canvas
+        }
         drawRect(Brush.linearGradient(scene.colors, start = Offset.Zero, end = Offset(size.width, size.height)))
 
         data class Orb(val x: Float, val y: Float, val radius: Float, val tint: Color)
