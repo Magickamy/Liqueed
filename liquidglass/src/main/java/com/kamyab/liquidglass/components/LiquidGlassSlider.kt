@@ -22,7 +22,7 @@ fun LiquidGlassSlider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     label: String? = null,
     enabled: Boolean = true,
-    tokens: LiquidGlassTokens = LiquidGlassPresets.Frosted,
+    tokens: LiquidGlassTokens = LiquidGlassPresets.Clear,
 ) {
     LiquidGlassSurface(modifier, RoundedCornerShape(24.dp), tokens) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
