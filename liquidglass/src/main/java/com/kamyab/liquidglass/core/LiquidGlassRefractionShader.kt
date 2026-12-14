@@ -34,12 +34,8 @@ internal object LiquidGlassRefractionShader {
             return clamp(point, uSampleMin, max(uSampleMax, uSampleMin));
         }
 
-        half4 sampleBackdrop(float2 point) {
-            // The input shader is already the padded backdrop crop. RenderEffect's child
-            // coordinate mapping is authoritative here; applying a second layer-local clamp
-            // shifts valid samples into the transparent padding on Android 15.
-            return background.eval(point);
-        }
+        // Sample the RenderEffect child directly inside main(). This keeps every eval()
+        // in the parent RenderNode's coordinate space, including displaced and blur taps.
 
         float radiusForPoint(float2 p) {
             if (p.x < 0.0) {
@@ -68,32 +64,6 @@ internal object LiquidGlassRefractionShader {
             return q.x > q.y
                 ? float2(sign(p.x), 0.0)
                 : float2(0.0, sign(p.y));
-        }
-
-        half4 sampleBlurredBackdrop(float2 point) {
-            float radius = max(uBlurRadiusPx, 0.0);
-            half4 centerSample = sampleBackdrop(point);
-            if (radius < 0.45) {
-                return centerSample;
-            }
-
-            float2 axisX = float2(radius, 0.0);
-            float2 axisY = float2(0.0, radius);
-            float diagonalRadius = radius * 0.70710678;
-            float2 diagonalA = float2(diagonalRadius, diagonalRadius);
-            float2 diagonalB = float2(diagonalRadius, -diagonalRadius);
-
-            // Normalized 9-tap Gaussian-like kernel. Blur radius is independent of refraction strength.
-            half4 blurred = centerSample * 0.28;
-            blurred += sampleBackdrop(point + axisX) * 0.10;
-            blurred += sampleBackdrop(point - axisX) * 0.10;
-            blurred += sampleBackdrop(point + axisY) * 0.10;
-            blurred += sampleBackdrop(point - axisY) * 0.10;
-            blurred += sampleBackdrop(point + diagonalA) * 0.08;
-            blurred += sampleBackdrop(point - diagonalA) * 0.08;
-            blurred += sampleBackdrop(point + diagonalB) * 0.08;
-            blurred += sampleBackdrop(point - diagonalB) * 0.08;
-            return blurred;
         }
 
         // Diagnostic output is opaque; magenta marks a sample that returned no pixels.
@@ -161,26 +131,68 @@ internal object LiquidGlassRefractionShader {
             // 1 = raw source with rotated colour channels (so it cannot be mistaken for an
             // empty surface), 2 = blur only, 3 = known constant shift, 4 = lens mapping only.
             if (uDebugMode > 0.5 && uDebugMode < 1.5) {
-                return diagnostic(sampleBackdrop(fragCoord)).gbra;
+                half4 rawSample = background.eval(fragCoord);
+                return diagnostic(rawSample).gbra;
             }
             if (uDebugMode > 1.5 && uDebugMode < 2.5) {
-                return diagnostic(sampleBlurredBackdrop(fragCoord));
+                float debugRadius = max(uBlurRadiusPx, 0.0);
+                half4 debugCenter = background.eval(fragCoord);
+                if (debugRadius < 0.45) {
+                    return diagnostic(debugCenter);
+                }
+                float2 debugX = float2(debugRadius, 0.0);
+                float2 debugY = float2(0.0, debugRadius);
+                float debugDiagonal = debugRadius * 0.70710678;
+                float2 debugA = float2(debugDiagonal, debugDiagonal);
+                float2 debugB = float2(debugDiagonal, -debugDiagonal);
+                half4 debugBlur = debugCenter * 0.28;
+                debugBlur += background.eval(fragCoord + debugX) * 0.10;
+                debugBlur += background.eval(fragCoord - debugX) * 0.10;
+                debugBlur += background.eval(fragCoord + debugY) * 0.10;
+                debugBlur += background.eval(fragCoord - debugY) * 0.10;
+                debugBlur += background.eval(fragCoord + debugA) * 0.08;
+                debugBlur += background.eval(fragCoord - debugA) * 0.08;
+                debugBlur += background.eval(fragCoord + debugB) * 0.08;
+                debugBlur += background.eval(fragCoord - debugB) * 0.08;
+                return diagnostic(debugBlur);
             }
             if (uDebugMode > 2.5 && uDebugMode < 3.5) {
-                return diagnostic(sampleBackdrop(fragCoord + float2(max(uRefractionPx, 48.0), 0.0)));
+                return diagnostic(background.eval(
+                    fragCoord + float2(max(uRefractionPx, 48.0), 0.0)
+                ));
             }
             if (uDebugMode > 3.5 && uDebugMode < 4.5) {
-                return diagnostic(sampleBackdrop(samplePoint));
+                return diagnostic(background.eval(samplePoint));
             }
 
-            half4 baseSample = sampleBlurredBackdrop(samplePoint);
+            // Normalized 9-tap Gaussian-like kernel. Keep child eval() in main() so it
+            // uses the same RenderNode-local coordinates as fragCoord.
+            float blurRadius = max(uBlurRadiusPx, 0.0);
+            half4 baseSample = background.eval(samplePoint);
+            if (blurRadius >= 0.45) {
+                float2 axisX = float2(blurRadius, 0.0);
+                float2 axisY = float2(0.0, blurRadius);
+                float diagonalRadius = blurRadius * 0.70710678;
+                float2 diagonalA = float2(diagonalRadius, diagonalRadius);
+                float2 diagonalB = float2(diagonalRadius, -diagonalRadius);
+                half4 blurred = baseSample * 0.28;
+                blurred += background.eval(samplePoint + axisX) * 0.10;
+                blurred += background.eval(samplePoint - axisX) * 0.10;
+                blurred += background.eval(samplePoint + axisY) * 0.10;
+                blurred += background.eval(samplePoint - axisY) * 0.10;
+                blurred += background.eval(samplePoint + diagonalA) * 0.08;
+                blurred += background.eval(samplePoint - diagonalA) * 0.08;
+                blurred += background.eval(samplePoint + diagonalB) * 0.08;
+                blurred += background.eval(samplePoint - diagonalB) * 0.08;
+                baseSample = blurred;
+            }
 
             // Low-amplitude dispersion is applied only to the highly curved boundary zone.
             float curvedRegion = mix(0.32, 1.0, cornerMask);
             float fringe = uChromaticPx * curvedRegion *
                 exp(-insideDepth / max(edgeBand * 0.22, 1.0));
-            half4 redSample = sampleBackdrop(samplePoint + boundaryNormal * fringe);
-            half4 blueSample = sampleBackdrop(samplePoint - boundaryNormal * fringe);
+            half4 redSample = background.eval(samplePoint + boundaryNormal * fringe);
+            half4 blueSample = background.eval(samplePoint - boundaryNormal * fringe);
             float3 color = float3(
                 mix(baseSample.r, redSample.r, 0.45),
                 baseSample.g,
