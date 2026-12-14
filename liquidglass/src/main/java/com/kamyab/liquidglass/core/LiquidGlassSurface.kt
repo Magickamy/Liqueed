@@ -18,8 +18,11 @@ import com.kamyab.liquidglass.theme.LiquidGlassPresets
 import com.kamyab.liquidglass.theme.LiquidGlassTokens
 
 /**
- * Layered optical-glass surface. For live backdrop blur, put a host-rendered blurred backdrop
- * immediately behind this composable. This renderer itself does not sample arbitrary pixels.
+ * Draws a layered glass-like surface using translucent color, edge highlights and shading.
+ *
+ * Important: this composable does not capture or blur pixels behind itself. For a true
+ * backdrop effect, the host app must provide an appropriately blurred/backdrop-rendered layer.
+ * `refractionStrength` is currently a visual design token, not physical pixel refraction.
  */
 @Composable
 fun LiquidGlassSurface(
@@ -28,27 +31,50 @@ fun LiquidGlassSurface(
     tokens: LiquidGlassTokens = LiquidGlassPresets.Frosted,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val glassBrush = Brush.linearGradient(
-        0f to tokens.highlight.copy(alpha = .32f),
-        .24f to tokens.tint.copy(alpha = tokens.surfaceAlpha + tokens.blurStrength * .16f),
-        .62f to Color(0xFF789BCB).copy(alpha = .10f + tokens.refractionStrength * .08f),
-        1f to Color.White.copy(alpha = .08f),
-        start = Offset.Zero, end = Offset(900f, 700f),
+    val tintAlpha = (tokens.surfaceAlpha + tokens.blurStrength * 0.12f).coerceIn(0f, 1f)
+    val edgeAlpha = (0.34f + tokens.refractionStrength * 0.24f).coerceIn(0f, 1f)
+
+    val glassFill = Brush.linearGradient(
+        colorStops = arrayOf(
+            0.0f to tokens.highlight.copy(alpha = 0.30f),
+            0.22f to tokens.tint.copy(alpha = tintAlpha),
+            0.68f to tokens.tint.copy(alpha = (tintAlpha * 0.62f).coerceIn(0f, 1f)),
+            1.0f to Color.White.copy(alpha = 0.075f),
+        ),
+        start = Offset.Zero,
+        end = Offset.Infinite,
     )
+
+    val edgeStroke = Brush.linearGradient(
+        colors = listOf(
+            tokens.highlight.copy(alpha = 0.94f),
+            tokens.edge.copy(alpha = edgeAlpha),
+            Color.White.copy(alpha = 0.20f),
+            tokens.highlight.copy(alpha = 0.58f),
+        ),
+        start = Offset.Zero,
+        end = Offset.Infinite,
+    )
+
     Box(
         modifier = modifier
-            .shadow(tokens.elevation, shape, ambientColor = tokens.shadow, spotColor = tokens.shadow)
+            .shadow(
+                elevation = tokens.elevation,
+                shape = shape,
+                ambientColor = tokens.shadow,
+                spotColor = tokens.shadow,
+            )
             .clip(shape)
-            .background(glassBrush)
-            .border(tokens.borderWidth, Brush.linearGradient(
-                listOf(tokens.highlight.copy(alpha = .92f), tokens.edge.copy(alpha = .34f), Color.White.copy(alpha = .52f))
-            ), shape)
-            .background(Brush.verticalGradient(
-                0f to Color.White.copy(alpha = .15f),
-                .16f to Color.Transparent,
-                .78f to Color.Transparent,
-                1f to Color(0xFF06142B).copy(alpha = .12f),
-            ))
+            .background(glassFill)
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.16f),
+                    0.14f to Color.White.copy(alpha = 0.035f),
+                    0.52f to Color.Transparent,
+                    1.0f to tokens.shadow.copy(alpha = 0.18f),
+                )
+            )
+            .border(tokens.borderWidth, edgeStroke, shape)
             .padding(1.dp),
         content = content,
     )

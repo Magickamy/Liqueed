@@ -1,56 +1,91 @@
-# Liqueed — Liquid Glass for Jetpack Compose
+# Liqueed
 
-An extensible Android UI library for optical-glass surfaces, controls and motion, built with Kotlin and Jetpack Compose.
+A reusable Liquid Glass-inspired component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Rendering honesty:** the default renderer provides layered translucency, tint, edge lighting, gradient highlights and elevation. It does not claim arbitrary live backdrop refraction. Real backdrop blur requires a host-provided blurred layer or a platform-specific capture pipeline; shader refraction is an opt-in enhancement and must be profiled on target devices.
+> **Current renderer status:** Liqueed currently draws layered translucent surfaces, specular highlights, edge strokes and shadows. It does **not** capture the app window, blur arbitrary content behind a surface, or perform physically accurate backdrop refraction. The `blurStrength` and `refractionStrength` values are design hints for the current renderer.
 
 ## Modules
-- `:liquidglass` — reusable library.
-- `:sample` — interactive showcase.
+
+- `:liquidglass` — reusable Compose UI library.
+- `:sample` — interactive showcase app.
 
 ## Requirements
-- Android Studio / JDK 17
-- Android Gradle Plugin 8.7.3
-- Kotlin 2.0.21
-- compileSdk 35, minSdk 26
 
-## Quick start
+- Android Studio with Android Gradle Plugin 8.7.3 support
+- JDK 17
+- Gradle 8.9
+- Android SDK 35
+- Minimum Android version: API 26
+
+## Build
+
+If Gradle is installed:
+
+```bash
+gradle assembleDebug
+gradle testDebugUnitTest
+```
+
+Open the repository root in Android Studio and allow Gradle sync to complete to build from the IDE.
+
+## Use the library
+
+Add the module to your project:
+
 ```kotlin
-LiquidGlassSurface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(28.dp),
-    style = LiquidGlassStyle.Aurora,
-) { Text("Hello glass") }
+// settings.gradle.kts
+include(":liquidglass")
+```
 
-LiquidGlassButton(onClick = {}, contentDescription = "Add") {
-    Text("+")
+```kotlin
+// app/build.gradle.kts
+dependencies {
+    implementation(project(":liquidglass"))
+}
+```
+
+Example:
+
+```kotlin
+LiquidGlassCard(
+    modifier = Modifier.fillMaxWidth(),
+    tokens = LiquidGlassPresets.Aurora,
+) {
+    Text("Hello glass")
 }
 ```
 
 ## Components
-- `LiquidGlassSurface` — configurable base surface.
-- `LiquidGlassCard` — padded content container.
-- `LiquidGlassPill` — capsule container.
-- `LiquidGlassButton` — accessible clickable glass control.
-- `LiquidGlassSwitch` — accessible toggle control.
-- `LiquidGlassSlider` — Material slider with glass track container.
-- `LiquidGlassNavigationBar` — bottom navigation container.
-- `LiquidGlassDialog` — glass dialog container.
 
-## Customization
-Use `LiquidGlassStyle` / `LiquidGlassTokens` to configure tint, highlight, edge, shadow, radius, border, blur hint and lighting. Prefer tokens over one-off values. Components accept caller modifiers and content so they can be composed into different products.
+- `LiquidGlassSurface`
+- `LiquidGlassCard`
+- `LiquidGlassButton`
+- `LiquidGlassPill`
+- `LiquidGlassSwitch`
+- `LiquidGlassSlider`
+- `LiquidGlassDialog`
+- `LiquidGlassNavigationBar`
 
-## Backdrop blur integration
-Place a blurred representation of the screen content behind the glass surface, then draw `LiquidGlassSurface` above it. Avoid capturing the whole window for every component: that can create expensive readbacks and feedback loops. Keep the backdrop provider owned by the host application.
+## Presets
 
-## Performance & accessibility
-- Keep blur radii modest and avoid animating large blurred layers.
-- Use `enabled`, semantic roles and content descriptions on controls.
-- Respect system animation preferences in host applications; `LiquidGlassMotion` exposes reusable motion specs.
-- Test on low-end GPUs and API 26–30 devices; blur behavior differs by platform.
+- `LiquidGlassPresets.Clear`
+- `LiquidGlassPresets.Frosted`
+- `LiquidGlassPresets.Aurora`
+- `LiquidGlassPresets.Smoke`
 
-## Build
-Open in Android Studio and run the `sample` configuration. CLI: `./gradlew :sample:assembleDebug` (after generating the Gradle wrapper in Android Studio or with a local Gradle installation).
+All components accept a `LiquidGlassTokens` instance so an app can define its own tint, highlight, border, shadow, opacity and motion language.
+
+## CI
+
+GitHub Actions builds the sample and library and runs JVM unit tests on pushes and pull requests.
 
 ## Roadmap
-See [ROADMAP.md](ROADMAP.md). Contributions and bug reports are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+1. Stabilize the Compose API and automated build.
+2. Add device-level visual tests and accessibility coverage.
+3. Prototype a separate Android 13+ shader renderer with graceful fallbacks.
+4. Evaluate true backdrop capture/refraction approaches and their performance costs before exposing them as a stable API.
+
+## License
+
+See [LICENSE](LICENSE).

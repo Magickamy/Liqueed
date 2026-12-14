@@ -4,37 +4,73 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Design tokens shared by all Liquid Glass components. */
+/**
+ * Design tokens shared by Liqueed components.
+ *
+ * Strength values are normalized hints for the current renderer. They do not guarantee
+ * real-time backdrop blur or physically accurate refraction.
+ */
 data class LiquidGlassTokens(
     val tint: Color = Color(0xFFB9D7FF),
     val highlight: Color = Color.White,
-    val edge: Color = Color.White.copy(alpha = .58f),
-    val shadow: Color = Color(0xFF07152D).copy(alpha = .32f),
+    val edge: Color = Color.White.copy(alpha = 0.58f),
+    val shadow: Color = Color(0xFF07152D).copy(alpha = 0.32f),
     val radius: Dp = 28.dp,
-    /** Visual intensity hint; not a promise of physical backdrop blur. */
-    val blurStrength: Float = .22f,
-    /** Reserved renderer hint for future refraction implementations. */
-    val refractionStrength: Float = .35f,
+    val blurStrength: Float = 0.22f,
+    val refractionStrength: Float = 0.35f,
     val borderWidth: Dp = 1.dp,
-    val surfaceAlpha: Float = .20f,
+    val surfaceAlpha: Float = 0.20f,
     val elevation: Dp = 16.dp,
 ) {
     init {
-        require(blurStrength in 0f..1f)
-        require(refractionStrength in 0f..1f)
-        require(surfaceAlpha in 0f..1f)
+        require(blurStrength.isFinite() && blurStrength in 0f..1f) {
+            "blurStrength must be a finite value between 0 and 1."
+        }
+        require(refractionStrength.isFinite() && refractionStrength in 0f..1f) {
+            "refractionStrength must be a finite value between 0 and 1."
+        }
+        require(surfaceAlpha.isFinite() && surfaceAlpha in 0f..1f) {
+            "surfaceAlpha must be a finite value between 0 and 1."
+        }
+        require(radius.value.isFinite() && radius.value >= 0f) {
+            "radius must be finite and non-negative."
+        }
+        require(borderWidth.value.isFinite() && borderWidth.value >= 0f) {
+            "borderWidth must be finite and non-negative."
+        }
+        require(elevation.value.isFinite() && elevation.value >= 0f) {
+            "elevation must be finite and non-negative."
+        }
     }
 }
 
 object LiquidGlassPresets {
-    val Clear = LiquidGlassTokens(tint = Color(0xFFD8E9FF), blurStrength = .08f, surfaceAlpha = .12f)
-    val Frosted = LiquidGlassTokens(tint = Color(0xFFB8CFFF), blurStrength = .30f, surfaceAlpha = .26f)
-    val Aurora = LiquidGlassTokens(
-        tint = Color(0xFFB7A7FF), highlight = Color(0xFFFFE6F5),
-        edge = Color(0xFFDCEBFF).copy(alpha = .72f), blurStrength = .22f,
-        refractionStrength = .52f, surfaceAlpha = .22f,
+    val Clear = LiquidGlassTokens(
+        tint = Color(0xFFD8E9FF),
+        blurStrength = 0.08f,
+        surfaceAlpha = 0.12f,
     )
-    val Smoke = LiquidGlassTokens(tint = Color(0xFF17243A), highlight = Color(0xFFE5F1FF), surfaceAlpha = .38f)
+
+    val Frosted = LiquidGlassTokens(
+        tint = Color(0xFFB8CFFF),
+        blurStrength = 0.30f,
+        surfaceAlpha = 0.26f,
+    )
+
+    val Aurora = LiquidGlassTokens(
+        tint = Color(0xFFB7A7FF),
+        highlight = Color(0xFFFFE6F5),
+        edge = Color(0xFFDCEBFF).copy(alpha = 0.72f),
+        blurStrength = 0.22f,
+        refractionStrength = 0.52f,
+        surfaceAlpha = 0.22f,
+    )
+
+    val Smoke = LiquidGlassTokens(
+        tint = Color(0xFF17243A),
+        highlight = Color(0xFFE5F1FF),
+        surfaceAlpha = 0.38f,
+    )
 }
 
 /** Named style wrapper for readable call sites. */

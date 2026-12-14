@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.2.0 — 2026-12-14
-- Expanded the initial surface/pill/button prototype into a small reusable component system.
-- Added card, switch, slider, navigation container and dialog container.
-- Added shared motion recipes and four visual presets.
-- Added a showcase app, token test, CI workflow, contribution guide and roadmap.
-- Documented the distinction between layered glass styling and true live backdrop refraction.
+## 0.2.0 — Renderer and build foundation
+
+- Reworked the glass surface gradients to scale with the component bounds instead of fixed pixel coordinates.
+- Clamped derived alpha values to valid ranges.
+- Added validation for dimensions and visual intensity tokens.
+- Added a pressed-state scale animation and disabled-state treatment to `LiquidGlassButton`.
+- Made the sample screen scrollable and added a live preset/opacity preview.
+- Added GitHub Actions build and unit-test workflow.
+- Updated documentation to state renderer limitations explicitly.
 
 ## 0.1.0
-- Initial Compose surface, pill, button and sample.
+
+- Initial Compose components, tokens, presets and sample screen.
