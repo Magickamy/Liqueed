@@ -1,0 +1,18 @@
+# Gradle and Kotlin build state
+.gradle/
+**/.gradle/
+**/build/
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+local.properties
+
+# Build outputs and crash dumps
+out/
+*.hprof
+
+# Operating system files
+.DS_Store
+Thumbs.db
