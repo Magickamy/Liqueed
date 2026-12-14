@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0-alpha09 — Production shader isolation
+
+- Added a Core diagnostic that runs the production optical RuntimeShader against a synthetic cyan GraphicsLayer input.
+- The Core test supplies every production uniform and forces the shader's early magenta return.
+- This separates production-shader execution from real backdrop capture, layer positioning and refraction coordinates.
+
+
 ## 0.5.0-alpha08 — Synthetic-input RenderEffect probe
 
 - Added an isolated GraphicsLayer diagnostic that records a synthetic cyan surface and applies a minimal AGSL RuntimeShader RenderEffect expected to turn it magenta.
