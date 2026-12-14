@@ -171,6 +171,12 @@ fun LiquidGlassSurface(
                             size.width,
                             size.height,
                         )
+
+                        refractionShader.setFloatUniform(
+                            "uBackdropSize",
+                            sourceLayer.size.width.toFloat(),
+                            sourceLayer.size.height.toFloat(),
+                        )
                         refractionShader.setFloatUniform(
                             "uCornerRadii",
                             cornerRadii[0],
