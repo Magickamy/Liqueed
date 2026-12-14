@@ -10,6 +10,14 @@ on:
       - "ci/**"
       - "*.gradle.kts"
       - ".github/workflows/emulator.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "sample/**"
+      - "liquidglass/**"
+      - "ci/**"
+      - "*.gradle.kts"
+      - ".github/workflows/emulator.yml"
 
 permissions:
   contents: read
