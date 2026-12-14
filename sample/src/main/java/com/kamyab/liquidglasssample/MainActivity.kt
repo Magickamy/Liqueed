@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -210,7 +211,9 @@ private fun DeviceTestScreen() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         modes.forEach { mode ->
                             LiquidGlassPill(
-                                Modifier.weight(1f).heightIn(min = 42.dp).clickable { debugMode = mode },
+                                Modifier.weight(1f).heightIn(min = 42.dp)
+                                    .testTag("debug-mode-$mode")
+                                    .clickable { debugMode = mode },
                                 tokens = if (debugMode == mode) LiquidGlassPresets.Clear else LiquidGlassPresets.Frosted,
                             ) {
                                 Text(
