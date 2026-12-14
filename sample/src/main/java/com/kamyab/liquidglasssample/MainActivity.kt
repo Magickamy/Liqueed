@@ -81,7 +81,6 @@ private fun DeviceTestScreen() {
     var iridescence by remember { mutableFloatStateOf(0.54f) }
     var thickness by remember { mutableFloatStateOf(0.96f) }
     var enabled by remember { mutableStateOf(true) }
-    var activeTab by remember { mutableStateOf("Preview") }
 
     val presets = listOf(
         "Clear" to LiquidGlassPresets.Clear,
@@ -241,18 +240,27 @@ private fun DeviceTestScreen() {
                 }
             }
 
-            LiquidGlassNavigationBar(tokens = tokens) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("Preview", "Material", "Device").forEach { tab ->
-                        Text(
-                            tab,
-                            color = if (activeTab == tab) Color.White else Color.White.copy(alpha = 0.64f),
-                            fontWeight = if (activeTab == tab) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp,
-                            modifier = Modifier.clickable { activeTab = tab }.padding(horizontal = 8.dp, vertical = 5.dp),
-                        )
-                    }
-                }
+            LiquidGlassButton(
+                onClick = {
+                    sceneName = "Aurora"
+                    customImage = null
+                    preset = "Aurora"
+                    opacity = 0.10f
+                    refraction = 0.94f
+                    blur = 0.055f
+                    chromatic = 0.20f
+                    iridescence = 0.54f
+                    thickness = 0.96f
+                    enabled = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                tokens = tokens,
+            ) {
+                Text(
+                    "Reset to reference material",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                )
             }
             Text(
                 "Liqueed · 0.5.0-alpha01 · Device test build",
