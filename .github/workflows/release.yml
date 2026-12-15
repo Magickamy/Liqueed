@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+      - name: Build optimised APK
+        run: gradle --no-daemon assembleRelease
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp sample/build/outputs/apk/release/sample-release.apk "Liqueed-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "Liqueed-${GITHUB_REF_NAME}.apk" \
+            --title "Liqueed ${GITHUB_REF_NAME#v} — first release" --notes-file RELEASE_NOTES.md
