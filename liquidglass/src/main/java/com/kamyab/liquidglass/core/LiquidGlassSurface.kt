@@ -359,7 +359,8 @@ fun LiquidGlassSurface(
 
                 val shortSide = minOf(size.width, size.height)
                 val refractionPx = tokens.refractionStrength * shortSide * 0.24f
-                val chromaticPx = tokens.chromaticAberration * 0.55f
+                // Pixels of red/blue separation at the rim; scales with the surface so a card and a capsule read alike.
+                val chromaticPx = (tokens.chromaticAberration * shortSide * 0.10f).coerceAtMost(8f)
                 // The farthest any sample can land from its output pixel (48px is the Shift probe).
                 val margin = ceil(maxOf(refractionPx, 48f) + blurRadiusPx + chromaticPx + 2f).toInt()
                 val paddedSize = IntSize(

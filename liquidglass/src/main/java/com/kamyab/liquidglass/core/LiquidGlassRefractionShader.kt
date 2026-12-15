@@ -86,22 +86,22 @@ internal object LiquidGlassRefractionShader {
             float2 boundaryNormal = roundedRectNormal(localPoint, halfSize);
 
             float edgeBand = max(uEdgeBandPx, 1.0);
-            float depth = clamp(insideDepth / edgeBand, 0.0, 1.0);
+            // The bevel is the part of the edge band where the glass visibly curves.
+            float bevel = max(edgeBand * 0.45, 1.0);
+            float depth = clamp(insideDepth / bevel, 0.0, 1.0);
 
-            // Optical body profile: maximum angular change in the shoulder region,
-            // fading smoothly at both the contact line and the central flat region.
-            float shoulder = smoothstep(0.015, 0.14, depth) *
-                (1.0 - smoothstep(0.78, 1.0, depth));
-            float lensProfile = shoulder *
-                exp(-pow((depth - 0.38) / 0.52, 2.0));
+            // 1 on the silhouette, falling to 0 at the inner end of the bevel. Squared so the
+            // bend is concentrated at the rim and the centre stays clear.
+            float lensProfile = (1.0 - depth) * (1.0 - depth);
 
-            // Snell-inspired screen-space displacement along the local surface normal.
-            // Unlike a tint or border, this changes the coordinates of the sampled image.
+            // Convex-bevel refraction: the rim shows content from OUTSIDE the silhouette,
+            // pulled in along the surface normal. The offset shrinks towards the centre, so
+            // the image is compressed at the rim and the mapping never folds back on itself.
             float displacement = uRefractionPx *
                 uPerimeterLensStrength *
                 uOpticalThickness *
-                lensProfile;
-            float2 sampleLocal = localPoint - boundaryNormal * displacement;
+                lensProfile * 0.85;
+            float2 sampleLocal = localPoint + boundaryNormal * displacement;
 
             // Add a small, continuous center magnification so the surface reads as one volume.
             float centerWeight = smoothstep(0.34, 1.0, depth);
@@ -119,13 +119,12 @@ internal object LiquidGlassRefractionShader {
 
             float2 cornerCenter = sign(localPoint) * cornerBase;
             float2 cornerVector = localPoint - cornerCenter;
-            float cornerScale = 1.0 -
-                0.20 * cornerMask * lensProfile *
+            float cornerScale = 1.0 +
+                0.30 * cornerMask * lensProfile *
                 uPerimeterLensStrength * uOpticalThickness;
-            float2 radialCornerSample = cornerCenter + cornerVector * cornerScale;
-            sampleLocal = mix(sampleLocal, radialCornerSample, cornerMask * 0.82);
+            sampleLocal = cornerCenter + (sampleLocal - cornerCenter) * cornerScale;
 
-            float2 samplePoint = surfaceCenter + sampleLocal;
+            float2 samplePoint = clampBackdropCoord(surfaceCenter + sampleLocal);
 
             // Diagnostic modes isolate the backdrop bridge from the optical math:
             // 1 = raw source with rotated colour channels (so it cannot be mistaken for an
@@ -176,27 +175,26 @@ internal object LiquidGlassRefractionShader {
                 float2 diagonalA = float2(diagonalRadius, diagonalRadius);
                 float2 diagonalB = float2(diagonalRadius, -diagonalRadius);
                 half4 blurred = baseSample * 0.28;
-                blurred += background.eval(samplePoint + axisX) * 0.10;
-                blurred += background.eval(samplePoint - axisX) * 0.10;
-                blurred += background.eval(samplePoint + axisY) * 0.10;
-                blurred += background.eval(samplePoint - axisY) * 0.10;
-                blurred += background.eval(samplePoint + diagonalA) * 0.08;
-                blurred += background.eval(samplePoint - diagonalA) * 0.08;
-                blurred += background.eval(samplePoint + diagonalB) * 0.08;
-                blurred += background.eval(samplePoint - diagonalB) * 0.08;
+                blurred += background.eval(clampBackdropCoord(samplePoint + axisX)) * 0.10;
+                blurred += background.eval(clampBackdropCoord(samplePoint - axisX)) * 0.10;
+                blurred += background.eval(clampBackdropCoord(samplePoint + axisY)) * 0.10;
+                blurred += background.eval(clampBackdropCoord(samplePoint - axisY)) * 0.10;
+                blurred += background.eval(clampBackdropCoord(samplePoint + diagonalA)) * 0.08;
+                blurred += background.eval(clampBackdropCoord(samplePoint - diagonalA)) * 0.08;
+                blurred += background.eval(clampBackdropCoord(samplePoint + diagonalB)) * 0.08;
+                blurred += background.eval(clampBackdropCoord(samplePoint - diagonalB)) * 0.08;
                 baseSample = blurred;
             }
 
             // Low-amplitude dispersion is applied only to the highly curved boundary zone.
             float curvedRegion = mix(0.32, 1.0, cornerMask);
-            float fringe = uChromaticPx * curvedRegion *
-                exp(-insideDepth / max(edgeBand * 0.22, 1.0));
-            half4 redSample = background.eval(samplePoint + boundaryNormal * fringe);
-            half4 blueSample = background.eval(samplePoint - boundaryNormal * fringe);
+            float fringe = uChromaticPx * curvedRegion * lensProfile;
+            half4 redSample = background.eval(clampBackdropCoord(samplePoint + boundaryNormal * fringe));
+            half4 blueSample = background.eval(clampBackdropCoord(samplePoint - boundaryNormal * fringe));
             float3 color = float3(
-                mix(baseSample.r, redSample.r, 0.45),
+                mix(baseSample.r, redSample.r, 0.6),
                 baseSample.g,
-                mix(baseSample.b, blueSample.b, 0.45)
+                mix(baseSample.b, blueSample.b, 0.6)
             );
 
             // Approximate a 3D convex normal from the perimeter height gradient.
@@ -249,7 +247,7 @@ internal object LiquidGlassRefractionShader {
             ));
             float3 coolHighlight = float3(0.66, 0.86, 1.0);
             color += coolHighlight *
-                (fresnel * 0.16 + specular * 0.30) *
+                (fresnel * 0.24 + specular * 0.30) *
                 uOpticalThickness;
             color += float3(0.025, 0.055, 0.09) *
                 contact * 0.12 * uOpticalThickness;

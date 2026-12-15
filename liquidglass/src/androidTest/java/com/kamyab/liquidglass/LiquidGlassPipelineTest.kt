@@ -235,10 +235,12 @@ class LiquidGlassPipelineTest {
             abs(AndroidColor.red(centre) - centreAt.x.toInt() / 8) <= 14 &&
                 abs(AndroidColor.green(centre) - centreAt.y.toInt() / 8) <= 14,
         )
-        val (edge, edgeAt) = probe(shot, 0.5f, 0.1f)
+        // Lens-only mode has no gloss or tint, so the green channel is the sampled backdrop row.
+        // The rim shows content from outside the silhouette, so the top rim reads rows above it.
+        val (edge, edgeAt) = probe(capture(4f), 0.5f, 0.03f)
         assertTrue(
-            "Top shoulder should pull pixels from nearer the centre: backdrop g=${edgeAt.y.toInt() / 8}, was ${describe(edge)}",
-            AndroidColor.green(edge) - edgeAt.y.toInt() / 8 >= 4,
+            "Top rim should sample from outside the glass: backdrop g=${edgeAt.y.toInt() / 8}, was ${describe(edge)}",
+            edgeAt.y.toInt() / 8 - AndroidColor.green(edge) >= 1,
         )
     }
 
