@@ -72,6 +72,10 @@ class LiquidGlassPipelineTest {
                     }
                 },
             ) {
+                // Opaque foreground cover hides the original backdrop behind the glass.
+                // Debug modes must therefore display pixels replayed from the captured layer;
+                // an empty/transparent GraphicsLayer can no longer pass by revealing the source.
+                Box(Modifier.fillMaxSize().background(Color.Black))
                 Box(Modifier.offset { IntOffset(120, surfaceY) }) {
                     LiquidGlassSurface(
                         modifier = Modifier
