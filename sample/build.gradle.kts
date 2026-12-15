@@ -15,6 +15,17 @@ android {
         versionName = "0.5.0-alpha11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    buildTypes {
+        // Optimised build for judging real performance: R8-minified, not debuggable, signed with
+        // the debug key so it installs directly. Debug builds run Compose far slower.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

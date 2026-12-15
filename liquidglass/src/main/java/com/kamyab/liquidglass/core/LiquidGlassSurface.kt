@@ -357,6 +357,17 @@ fun LiquidGlassSurface(
                     return@drawBehind
                 }
 
+                // Surfaces scrolled fully outside the backdrop draw nothing, so skip the whole
+                // replay + blur + shader chain for them.
+                if (
+                    offsetInBackdrop.x + size.width < 0f ||
+                    offsetInBackdrop.y + size.height < 0f ||
+                    offsetInBackdrop.x > sourceLayer.size.width ||
+                    offsetInBackdrop.y > sourceLayer.size.height
+                ) {
+                    return@drawBehind
+                }
+
                 val shortSide = minOf(size.width, size.height)
                 val refractionPx = tokens.refractionStrength * shortSide * 0.24f
                 // Pixels of red/blue separation at the rim; scales with the surface so a card and a capsule read alike.

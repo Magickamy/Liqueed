@@ -2,6 +2,8 @@ package com.kamyab.liquidglasssample
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,10 +66,22 @@ private fun DeviceTestScreen() {
     val context = LocalContext.current
     var sceneName by remember { mutableStateOf("Ref Field") }
     var customImage by remember { mutableStateOf<Uri?>(null) }
-    val bitmap = remember(customImage) {
-        customImage?.let { uri ->
+    // Decode off the main thread and downsample to roughly screen size: a full-resolution
+    // photo is replayed by every glass surface on every frame and makes scrolling crawl.
+    val screenPx = context.resources.displayMetrics.let { maxOf(it.widthPixels, it.heightPixels) }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, customImage) {
+        val uri = customImage
+        value = if (uri == null) null else withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= screenPx) sample *= 2
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888
+                }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             }.getOrNull()
         }
     }
@@ -120,9 +134,10 @@ private fun DeviceTestScreen() {
     LiquidGlassBackdrop(
         modifier = Modifier.fillMaxSize(),
         background = {
-            if (bitmap != null) {
+            val loaded = bitmap
+            if (loaded != null) {
                 Image(
-                    bitmap.asImageBitmap(),
+                    loaded.asImageBitmap(),
                     contentDescription = "Selected glass test background",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
