@@ -1,13 +1,13 @@
 # Liqueed
 
-A reusable Liquid Glass-inspired component library for Android, built with Kotlin and Jetpack Compose.
+A reusable liquid-glass material and component library for Android, built with Kotlin and Jetpack Compose.
 
-> **Renderer status (0.4.0-alpha01):** `LiquidGlassBackdrop` records the background content explicitly supplied by the host app. `LiquidGlassSurface` applies an AGSL rounded-edge displacement pass on Android 13 (API 33) and later, with optional blur composed before refraction. Android 12 (API 31–32) keeps native blur; Android 8–11 keep the translucent gradient/edge-highlight fallback. The provider does not capture the whole app window or unrelated sibling content. The first shader pass approximates the surface as a rounded rectangle; arbitrary Shape-aware optics, chromatic aberration and iridescence are not implemented yet.
+> **Renderer status (0.5.0-alpha04):** On Android 13+ the shared AGSL path reads the actual rounded-corner radii from the Compose `Shape`, builds a local perimeter-normal field, and spatially displaces the backdrop coordinates. A separate normalized 9-tap blur kernel softens the displaced sample. Refraction and blur are independent controls. Angle-dependent highlights and a restrained environment response add material depth. Foreground Compose content is drawn afterwards and remains sharp. Android 12 (API 31–32) uses native blur; Android 8–11 use the translucent fallback.
 
 ## Modules
 
-- `:liquidglass` — reusable Compose UI library.
-- `:sample` — interactive showcase app.
+- `:liquidglass` — reusable Compose material and UI components.
+- `:sample` — interactive on-device optical test bench.
 
 ## Requirements
 
@@ -50,21 +50,27 @@ Wrap a host-owned background and the glass content in `LiquidGlassBackdrop`:
 LiquidGlassBackdrop(
     modifier = Modifier.fillMaxSize(),
     background = {
-        AppBackground() // Gradients, images and Compose content are supported.
+        AppBackground()
     },
 ) {
     LiquidGlassCard(
         modifier = Modifier.fillMaxWidth(),
-        tokens = LiquidGlassPresets.Aurora,
+        tokens = LiquidGlassPresets.Clear,
     ) {
         Text("Hello glass")
     }
 }
 ```
 
-`LiquidGlassSurface` and the higher-level components automatically use the nearest backdrop provider. The normalized `blurStrength` token maps to a maximum blur radius of 24.dp on API 31+. Without a provider, or on API 26–30, components use the existing translucent fallback.
+`LiquidGlassSurface` and higher-level components use the nearest backdrop provider. The provider captures only its explicit `background` slot. It does not sample arbitrary content outside that slot, sibling composables, Android Views or the host window.
 
-The provider captures only its `background` slot. It does not sample arbitrary content outside that slot or the host window. On API 33+, `refractionStrength` controls the first GPU displacement pass near a rounded-rectangle edge band. This is an initial optical approximation, not a complete physical glass model; arbitrary Shape-aware normals, chromatic aberration and iridescence remain future work.
+## Optical model and limitations
+
+- API 33+: AGSL/RuntimeShader approximates supported rounded surfaces from their Compose outline. Each corner radius is passed to the shader independently. A signed-distance/normal field drives 2D screen-space refraction around the perimeter; rounded corners add radial magnification. A normalized 9-tap shader-space blur kernel is applied independently to the displaced backdrop sample.
+- API 31–32: native blur fallback; geometric refraction is not yet available on this path.
+- API 26–30: translucent tint and edge fallback.
+
+The optical shader is a real-time visual approximation, not a complete physical Snell-law renderer. Arbitrary `Outline.Generic` paths currently use a rounded-rectangle approximation; measured device light probes, physically based multilayer transmission and production GPU benchmarks remain future work. Blur softens; refraction spatially displaces the background. The sample includes a high-contrast sky/grass grid, a rounded rectangular weather panel, a pill, a circle and the audio capsule so the same material can be inspected across shapes. A diagnostic selector can isolate raw backdrop sampling, blur-only, known coordinate shift and lens-only output to distinguish a backdrop-pipeline fault from an optical-model fault.
 
 ## Components
 
@@ -78,18 +84,13 @@ The provider captures only its `background` slot. It does not sample arbitrary c
 - `LiquidGlassDialog`
 - `LiquidGlassNavigationBar`
 
-## Presets
+## Material parameters
 
-- `LiquidGlassPresets.Clear`
-- `LiquidGlassPresets.Frosted`
-- `LiquidGlassPresets.Aurora`
-- `LiquidGlassPresets.Smoke`
-
-All components accept a `LiquidGlassTokens` instance so an app can define its own tint, highlight, border, shadow, opacity and motion language.
+`LiquidGlassTokens` exposes normalized `blurStrength`, `refractionStrength`, `perimeterLensStrength`, `chromaticAberration`, `iridescence`, `opticalThickness`, `surfaceAlpha`, plus tint, highlight, edge, radius and elevation. The same renderer and token set are shared by all components; there is no separate audio-capsule-only material.
 
 ## CI
 
-GitHub Actions builds the sample and library and runs JVM unit tests on pushes and pull requests.
+GitHub Actions builds the sample and library and runs JVM unit tests on pushes and pull requests. The device test workflow publishes a debug APK artifact.
 
 ## Roadmap
 

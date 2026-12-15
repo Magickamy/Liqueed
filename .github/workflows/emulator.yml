@@ -1,0 +1,76 @@
+name: Emulator render tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "sample/**"
+      - "liquidglass/**"
+      - "ci/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "*.gradle.kts"
+      - ".github/workflows/emulator.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: Pixel tests on Android 15 (${{ matrix.module }})
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        module: [liquidglass, sample]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v4
+      - name: Validate emulator test runner
+        run: |
+          bash -n ci/emulator-tests.sh
+          bash -n ci/test-emulator-tests.sh
+          bash ci/test-emulator-tests.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run instrumentation tests on an isolated emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -wipe-data
+          disable-animations: true
+          script: bash ci/emulator-tests.sh "${{ matrix.module }}"
+      - name: Upload screenshots and instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: liqueed-${{ matrix.module }}-emulator-results
+          path: |
+            emulator-results/${{ matrix.module }}/
+            ${{ matrix.module }}/build/reports/androidTests/connected/
+            ${{ matrix.module }}/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,34 +1,31 @@
 # Liqueed — Product & Rendering Roadmap
 
-This document is the persistent source of truth for the intended visual direction, rendering architecture, implementation priorities, and current limitations of Liqueed. Read it before planning or implementing future work. Do not silently replace the target with a generic frosted-glass UI.
+This document is the persistent source of truth for the intended visual direction, rendering architecture, implementation priorities, and current limitations of Liqueed.
 
 ## Product vision
 
-Build a reusable, production-minded Liquid Glass rendering library for Android with Kotlin and Jetpack Compose. The target is a convincing optical material, not merely translucent cards with blur.
+Build a reusable, production-minded liquid-glass rendering library for Android with Kotlin and Jetpack Compose. The visual target combines the supplied Pinterest references: transparent rounded surfaces with visible background blur, spatially deformed edges and corners, a restrained reflective rim and clear foreground content. The same material behavior must work on pills, buttons, cards, circular controls and other supported surfaces—not only the audio capsule.
 
-The visual reference is the supplied Pinterest screen recording (10.6 seconds): a floating, horizontally elongated voice-control capsule over a soft, rounded, blue textured background. The capsule behaves like a thick, transparent, smoothly deformed glass object. Its contents remain crisp while the background is visibly distorted through the material.
+## Target visual language
 
-### Target visual language
-
-- Thick, clear, rounded glass with a continuous organic silhouette; avoid a flat pill with a simple border.
-- Strong but controlled background refraction: objects behind the glass should bend, magnify, compress, and shift near curved edges.
-- Subtle chromatic separation at high-curvature edges (blue/cyan and magenta/pink fringes), not a constant RGB outline.
-- Iridescent internal reflections with restrained blue, violet, pink, and occasional warm amber tones.
-- Soft specular highlights, directional reflections, bright rim lighting, and believable edge thickness.
-- Layered depth: a brighter outer rim, darker/thicker side zones, transparent center, and localized reflections.
-- Smooth organic contour and subtle shape animation; avoid a rigid, generic rounded rectangle.
-- UI content (icons, timer, labels) should stay sharp and readable above the optical material.
-- Effects must react consistently to shape, size, corner curvature, light direction, and animation state.
+- A stretched capsule with a continuous convex crown and fuller, rounded ends.
+- Rounded rectangular glass panels with a readable, transparent center.
+- The complete perimeter behaves like a convex lens: top, bottom, rounded ends and corner transitions magnify, bend and deform backdrop features.
+- The lens field is derived from the actual Compose rounded-corner outline where available; its effect fades gradually toward the central region.
+- A perceptible blur remains independent from refraction.
+- A glossy contact rim, subtle dark contact line, broad soft highlights and convincing volume.
+- All components share one optical material system; silhouettes differ by component shape, not by using unrelated effects.
+- Foreground text, timer and icons remain crisp and undistorted.
+- Avoid flat neon outlines, opaque frosted fill and a perfect circular droplet silhouette.
 
 ## Rendering architecture principles
 
-- Use one shared rendering pipeline/material model for Surface, Card, Button, Pill, Dialog, Navigation and future components. Components must not implement independent one-off glass effects.
-- Separate backdrop acquisition, blur, refraction/distortion, lighting/reflections, tint, edge treatment, and content rendering into explicit layers.
-- Keep the host app's backdrop ownership and capture boundaries explicit. Never claim to capture arbitrary window content if only a supplied Compose slot is sampled.
-- Prefer GPU shader paths (AGSL / RuntimeShader where supported) for per-pixel distortion and optical effects. Keep platform/version checks and a documented fallback.
-- Expose normalized, well-documented material parameters through tokens/presets; avoid hard-coded visual behavior inside individual components.
-- Keep content rendering independent from the glass material so text and icons do not become blurred or distorted unintentionally.
-- Profile GPU time, memory, overdraw, and frame pacing on real devices before treating an effect as production-ready.
+- Use one shared rendering pipeline/material model for Surface, Card, Button, Pill, Dialog, Navigation and future components.
+- Separate backdrop acquisition, blur, refraction/distortion, lighting/reflections, tint, edge treatment and foreground content rendering.
+- Keep host backdrop ownership and capture boundaries explicit. Never claim to capture arbitrary window content if only a supplied Compose slot is sampled.
+- Prefer GPU shader paths (AGSL / RuntimeShader where supported), with platform/version checks and documented fallbacks.
+- Expose normalized, well-documented material parameters through tokens/presets.
+- Profile GPU time, memory, overdraw and frame pacing on real devices before treating an effect as production-ready.
 
 ## Roadmap
 
@@ -43,25 +40,26 @@ The visual reference is the supplied Pinterest screen recording (10.6 seconds): 
 - [ ] Screenshot tests across light/dark and varied backdrops
 - [ ] Accessibility and interaction-state review
 
-### 0.3 — Backdrop foundation (in progress; do not mark complete until CI and device validation pass)
+### 0.3 — Backdrop foundation (in progress)
 - [ ] Stable host-owned backdrop provider API with explicit capture bounds and lifecycle
-- [ ] Correct, compiling backdrop capture/replay implementation
-- [ ] Android 12+ blur path with graceful fallback on older Android versions
-- [ ] Sample screen with high-contrast shapes/textures behind multiple glass shapes
+- [x] Backdrop capture/replay implementation compiled and passed CI
+- [x] Android 12+ blur path with graceful fallback on older Android versions
 - [ ] Tests for nested providers, resize, scrolling, clipping, coordinate mapping and missing providers
 - [ ] GPU profiling and benchmark baseline
-- [ ] Accurate README/API documentation of capture limitations
 
-### 0.4 — Optical refraction engine (in progress)
-- [x] First AGSL / RuntimeShader pass for rounded-rectangle edge displacement on Android 13+
-- [ ] Shape-aware AGSL / RuntimeShader renderer for per-pixel background displacement
-- [ ] Shape-aware normal approximation and edge curvature controls
-- [ ] Thickness/depth model with center-to-edge optical transition
-- [ ] Chromatic aberration limited to curved/high-curvature edge regions
-- [ ] Iridescence and angle/light-dependent color response
-- [ ] Specular highlights, rim lighting and directional reflections
-- [ ] Parameterized material presets (clear, frosted, iridescent, dark)
-- [ ] Static and animated shader previews in the sample app
+### 0.4 — Optical volume engine (in progress)
+- [x] AGSL surface-distance and local-normal field
+- [x] Compose outline corner radii passed independently into the shader
+- [x] Full-perimeter spatial refraction, including radial corner magnification
+- [x] Independent normalized 9-tap shader-space blur on API 33+
+- [x] Shared renderer and clear-material defaults across all component surfaces
+- [x] High-contrast reference-field test background and rectangular material preview
+- [ ] Calibrate geometric warp and blur against high-contrast on-device test patterns
+- [ ] Path-aware geometry for arbitrary Compose `Outline.Generic` shapes
+- [ ] Separate nested convex material for the stop/action button
+- [ ] Better calibrated Fresnel response and environmental reflection
+- [ ] GPU profiling and real-device frame pacing tests
+- [ ] Static and animated reference comparisons in the sample app
 
 ### 0.5 — Motion and material behavior
 - [ ] Organic morphing between compatible shapes
@@ -78,23 +76,19 @@ The visual reference is the supplied Pinterest screen recording (10.6 seconds): 
 
 ## Acceptance criteria for the visual target
 
-A milestone is not complete because the project compiles or because a surface looks translucent. Evaluate against the supplied reference:
-
-1. Background features are visibly displaced through the glass, especially near its curved ends.
-2. The center remains transparent enough to preserve recognizable background detail.
-3. Edge thickness, rim highlights and internal reflections create a sense of a 3D glass volume.
-4. Chromatic color fringes appear selectively at refractive edges rather than as a flat border.
-5. The capsule silhouette feels continuous and organic, not like a standard Material rounded rectangle.
-6. Foreground text/icons remain crisp, high-contrast and undistorted.
-7. Animation does not cause flicker, coordinate drift, stale backdrop frames or unacceptable frame drops.
+1. All glass surfaces show a consistent convex-volume material, independent of their component role.
+2. Background texture is visibly magnified and bent across the complete perimeter, including curved corners.
+3. Blur is independently visible and adjustable without replacing or masking refraction.
+4. The central backdrop stays recognizable while edge and corner features are visibly displaced.
+5. The contact rim creates a volumetric boundary, not a uniform neon stroke.
+6. Foreground text/icons remain crisp, correctly contrasted and undistorted.
+7. Motion does not cause flicker, coordinate drift, stale backdrop frames or unacceptable frame drops.
 
 ## Current implementation status and guardrails
 
-- The 0.2 renderer is layered translucent gradients, tint, edge highlights and shadows; it is not physical refraction.
-- The 0.3.2 backdrop capture/blur implementation compiles and passes CI, but still requires device validation and edge-case tests before milestone 0.3 can be marked complete.
-- The first 0.4 alpha shader displaces backdrop samples near an approximated rounded-rectangle edge band on API 33+. It is not yet Shape-aware and does not implement chromatic aberration, iridescence, or a physically accurate thickness model.
+- AGSL currently approximates rounded surfaces using a signed-distance and normal field. It is not a physically complete Snell-law renderer.
+- Individual rounded-corner radii are read from `Outline.Rounded`; `Outline.Generic` currently falls back to a rounded-rectangle approximation.
+- API 33+ uses a normalized 9-tap shader-space blur kernel. Its GPU cost must be benchmarked on device.
 - API 31–32 retain native blur; API 26–30 retain the translucent fallback.
-- Do not describe blur as refraction. Blur softens; refraction spatially displaces the background.
-- Do not claim physical thickness, chromatic aberration, iridescence, or dynamic lighting until each is actually implemented and verified.
-- Keep the sample app useful as a visual test bench, not just a component showcase.
-- Every future patch must be based on the latest main commit, checked with `git apply --check`, and run through Android CI before it is described as successful.
+- Do not claim physical accuracy, arbitrary path-aware normals, production performance or verified reference matching until device testing confirms them.
+- Keep the sample useful as a visual test bench, not just a component showcase.

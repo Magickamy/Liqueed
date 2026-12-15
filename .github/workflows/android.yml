@@ -3,8 +3,22 @@ name: Android CI
 on:
   push:
     branches: [main, develop]
+    paths:
+      - "sample/**"
+      - "liquidglass/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
   pull_request:
     branches: [main]
+    paths:
+      - "sample/**"
+      - "liquidglass/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +30,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and unit tests
+    name: Build, unit tests and sample APK
     runs-on: ubuntu-latest
 
     steps:
@@ -30,7 +44,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -41,10 +55,23 @@ jobs:
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
 
-      - name: Build
-        run: gradle --no-daemon assembleDebug
+      - name: Build, run unit tests and assemble APK
+        run: gradle --no-daemon assembleDebug assembleRelease testDebugUnitTest
 
-      - name: Unit tests
-        run: gradle --no-daemon testDebugUnitTest
+      - name: Upload sample APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: liqueed-sample-debug-apk
+          path: sample/build/outputs/apk/debug/sample-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload optimised sample APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: liqueed-sample-release-apk
+          path: sample/build/outputs/apk/release/sample-release.apk
+          if-no-files-found: error
+          retention-days: 14
