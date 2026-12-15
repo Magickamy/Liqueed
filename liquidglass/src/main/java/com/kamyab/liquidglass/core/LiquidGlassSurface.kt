@@ -281,7 +281,7 @@ fun LiquidGlassSurface(
                             debugMode = 1f,
                         )
                         backdropRenderLayer.topLeft = IntOffset.Zero
-                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, gaussianSigmaPx)
+                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, 0f)
                         drawOnSurface { drawLayer(backdropRenderLayer) }
                     }
                     return@drawBehind
@@ -322,7 +322,7 @@ fun LiquidGlassSurface(
                             debugMode = 4f,
                         )
                         backdropRenderLayer.topLeft = IntOffset.Zero
-                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, gaussianSigmaPx)
+                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, 0f)
                         drawOnSurface { drawLayer(backdropRenderLayer) }
                     }
                     return@drawBehind
