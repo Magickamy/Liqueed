@@ -37,8 +37,10 @@ internal object LiquidGlassRefractionShader {
             float2 lo = uSampleMin;
             float2 hi = max(uSampleMax, uSampleMin);
             float2 p = point;
-            p = p < lo ? 2.0 * lo - p : p;
-            p = p > hi ? 2.0 * hi - p : p;
+            if (p.x < lo.x) { p.x = 2.0 * lo.x - p.x; }
+            if (p.y < lo.y) { p.y = 2.0 * lo.y - p.y; }
+            if (p.x > hi.x) { p.x = 2.0 * hi.x - p.x; }
+            if (p.y > hi.y) { p.y = 2.0 * hi.y - p.y; }
             return clamp(p, lo, hi);
         }
 

@@ -11,8 +11,8 @@ android {
         applicationId = "com.kamyab.liquidglasssample"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.6.0-alpha1"
+        versionCode = 15
+        versionName = "0.6.0-alpha2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
