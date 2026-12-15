@@ -281,7 +281,7 @@ fun LiquidGlassSurface(
                             debugMode = 1f,
                         )
                         backdropRenderLayer.topLeft = IntOffset.Zero
-                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
+                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, gaussianSigmaPx)
                         drawOnSurface { drawLayer(backdropRenderLayer) }
                     }
                     return@drawBehind
@@ -322,7 +322,7 @@ fun LiquidGlassSurface(
                             debugMode = 4f,
                         )
                         backdropRenderLayer.topLeft = IntOffset.Zero
-                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
+                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, gaussianSigmaPx)
                         drawOnSurface { drawLayer(backdropRenderLayer) }
                     }
                     return@drawBehind
@@ -360,9 +360,10 @@ fun LiquidGlassSurface(
                 val shortSide = minOf(size.width, size.height)
                 val refractionPx = tokens.refractionStrength * shortSide * 0.24f
                 // Pixels of red/blue separation at the rim; scales with the surface so a card and a capsule read alike.
-                val chromaticPx = (tokens.chromaticAberration * shortSide * 0.10f).coerceAtMost(8f)
+                val chromaticPx = (tokens.chromaticAberration * shortSide * 0.10f).coerceAtMost(2.5f)
                 // The farthest any sample can land from its output pixel (48px is the Shift probe).
-                val margin = ceil(maxOf(refractionPx, 48f) + blurRadiusPx + chromaticPx + 2f).toInt()
+                val gaussianSigmaPx = if (tokens.opticalDebugMode == 0f) blurRadiusPx * 0.6f else 0f
+                val margin = ceil(maxOf(refractionPx, 48f) + gaussianSigmaPx * 3f + chromaticPx + 2f).toInt()
                 val paddedSize = IntSize(
                     width = size.width.roundToInt() + margin * 2,
                     height = size.height.roundToInt() + margin * 2,
@@ -525,7 +526,7 @@ fun LiquidGlassSurface(
                         blurRadiusPx = blurRadiusPx,
                         debugMode = tokens.opticalDebugMode,
                     )
-                    backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
+                    backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms, gaussianSigmaPx)
                 } else {
                     // API 31–32 fallback: blur only; there is no AGSL refraction path.
                     backdropRenderLayer.renderEffect = if (blurRadiusPx > 0f) {
@@ -598,11 +599,12 @@ private data class RefractionUniforms(
  */
 private class RefractionEffectCache {
     private var uniforms: RefractionUniforms? = null
+    private var sigma = 0f
     private var effect: androidx.compose.ui.graphics.RenderEffect? = null
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun get(shader: RuntimeShader, next: RefractionUniforms): androidx.compose.ui.graphics.RenderEffect {
-        effect?.let { if (next == uniforms) return it }
+    fun get(shader: RuntimeShader, next: RefractionUniforms, sigmaPx: Float): androidx.compose.ui.graphics.RenderEffect {
+        effect?.let { if (next == uniforms && sigmaPx == sigma) return it }
         shader.setFloatUniform("uSampleMin", next.sampleMin.x, next.sampleMin.y)
         shader.setFloatUniform("uSampleMax", next.sampleMax.x, next.sampleMax.y)
         shader.setFloatUniform("uSurfaceOrigin", next.surfaceOrigin.x, next.surfaceOrigin.y)
@@ -618,10 +620,19 @@ private class RefractionEffectCache {
         shader.setFloatUniform("uBlurRadiusPx", next.blurRadiusPx)
         shader.setFloatUniform("uDebugMode", next.debugMode)
         shader.setFloatUniform("uLightDirection", -0.58f, -0.81f)
-        return PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
+        val shaderEffect = PlatformRenderEffect.createRuntimeShaderEffect(shader, "background")
+        // Native Gaussian first (GPU-optimised), then the refraction shader samples the blurred backdrop.
+        val chained = if (sigmaPx > 0.5f) {
+            PlatformRenderEffect.createChainEffect(
+                shaderEffect,
+                PlatformRenderEffect.createBlurEffect(sigmaPx, sigmaPx, android.graphics.Shader.TileMode.CLAMP),
+            )
+        } else shaderEffect
+        return chained
             .asComposeRenderEffect()
             .also {
                 uniforms = next
+                sigma = sigmaPx
                 effect = it
             }
     }

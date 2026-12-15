@@ -164,38 +164,21 @@ internal object LiquidGlassRefractionShader {
                 return diagnostic(background.eval(samplePoint));
             }
 
-            // Normalized 9-tap Gaussian-like kernel. Keep child eval() in main() so it
-            // uses the same RenderNode-local coordinates as fragCoord.
-            float blurRadius = max(uBlurRadiusPx, 0.0);
+            // Blur is applied natively (Gaussian RenderEffect) before this shader runs, so the
+            // refraction only needs one sample plus, at the rim, a gentle red/blue split.
             half4 baseSample = background.eval(samplePoint);
-            if (blurRadius >= 0.45) {
-                float2 axisX = float2(blurRadius, 0.0);
-                float2 axisY = float2(0.0, blurRadius);
-                float diagonalRadius = blurRadius * 0.70710678;
-                float2 diagonalA = float2(diagonalRadius, diagonalRadius);
-                float2 diagonalB = float2(diagonalRadius, -diagonalRadius);
-                half4 blurred = baseSample * 0.28;
-                blurred += background.eval(clampBackdropCoord(samplePoint + axisX)) * 0.10;
-                blurred += background.eval(clampBackdropCoord(samplePoint - axisX)) * 0.10;
-                blurred += background.eval(clampBackdropCoord(samplePoint + axisY)) * 0.10;
-                blurred += background.eval(clampBackdropCoord(samplePoint - axisY)) * 0.10;
-                blurred += background.eval(clampBackdropCoord(samplePoint + diagonalA)) * 0.08;
-                blurred += background.eval(clampBackdropCoord(samplePoint - diagonalA)) * 0.08;
-                blurred += background.eval(clampBackdropCoord(samplePoint + diagonalB)) * 0.08;
-                blurred += background.eval(clampBackdropCoord(samplePoint - diagonalB)) * 0.08;
-                baseSample = blurred;
-            }
-
-            // Low-amplitude dispersion is applied only to the highly curved boundary zone.
             float curvedRegion = mix(0.32, 1.0, cornerMask);
             float fringe = uChromaticPx * curvedRegion * lensProfile;
-            half4 redSample = background.eval(clampBackdropCoord(samplePoint + boundaryNormal * fringe));
-            half4 blueSample = background.eval(clampBackdropCoord(samplePoint - boundaryNormal * fringe));
-            float3 color = float3(
-                mix(baseSample.r, redSample.r, 0.6),
-                baseSample.g,
-                mix(baseSample.b, blueSample.b, 0.6)
-            );
+            float3 color = float3(baseSample.rgb);
+            if (fringe > 0.2) {
+                half4 redSample = background.eval(clampBackdropCoord(samplePoint + boundaryNormal * fringe));
+                half4 blueSample = background.eval(clampBackdropCoord(samplePoint - boundaryNormal * fringe));
+                color = float3(
+                    mix(baseSample.r, redSample.r, 0.5),
+                    baseSample.g,
+                    mix(baseSample.b, blueSample.b, 0.5)
+                );
+            }
 
             // Approximate a 3D convex normal from the perimeter height gradient.
             float slope = lensProfile * 2.0;
