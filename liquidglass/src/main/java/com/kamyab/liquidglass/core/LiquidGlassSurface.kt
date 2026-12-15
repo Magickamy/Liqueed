@@ -226,6 +226,45 @@ fun LiquidGlassSurface(
                     return@drawBehind
                 }
 
+                if (tokens.opticalDebugMode > 13.5f && tokens.opticalDebugMode < 14.5f) {
+                    // Same production RuntimeShader as mode 9, but exercise its Raw branch
+                    // (debugMode=1) on an opaque synthetic input. Cyan must become yellow
+                    // after the documented .gbra channel rotation.
+                    val probeSize = IntSize(
+                        width = size.width.roundToInt().coerceAtLeast(1),
+                        height = size.height.roundToInt().coerceAtLeast(1),
+                    )
+                    backdropRenderLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = probeSize,
+                    ) {
+                        drawRect(Color.Cyan)
+                    }
+                    if (refractionShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val radius = size.minDimension * 0.35f
+                        val uniforms = RefractionUniforms(
+                            sampleMin = Offset(0.5f, 0.5f),
+                            sampleMax = Offset(size.width - 0.5f, size.height - 0.5f),
+                            surfaceOrigin = Offset.Zero,
+                            surfaceSize = size,
+                            cornerRadii = List(4) { radius },
+                            refractionPx = 0f,
+                            edgeBandPx = maxOf(size.minDimension * 0.36f, 12f),
+                            chromaticPx = 0f,
+                            iridescence = 0f,
+                            opticalThickness = 1f,
+                            perimeterLensStrength = 1f,
+                            blurRadiusPx = 0f,
+                            debugMode = 1f,
+                        )
+                        backdropRenderLayer.topLeft = IntOffset.Zero
+                        backdropRenderLayer.renderEffect = effectCache.get(refractionShader, uniforms)
+                        drawOnSurface { drawLayer(backdropRenderLayer) }
+                    }
+                    return@drawBehind
+                }
+
                 if (tokens.opticalDebugMode > 8.5f && tokens.opticalDebugMode < 9.5f) {
                     // Run the production optical RuntimeShader on the same synthetic cyan
                     // layer used by FX. This bypasses host backdrop capture and coordinate
@@ -327,6 +366,37 @@ fun LiquidGlassSurface(
                     backdropRenderLayer.topLeft = IntOffset.Zero
                     backdropRenderLayer.renderEffect =
                         if (tokens.opticalDebugMode < 11.5f) null else identityProbeEffect
+
+                    stageLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    stageLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = paddedSize,
+                    ) {
+                        drawLayer(backdropRenderLayer)
+                    }
+                    drawOnSurface {
+                        translate(-margin.toFloat(), -margin.toFloat()) {
+                            drawLayer(stageLayer)
+                        }
+                    }
+                    return@drawBehind
+                }
+
+                if (tokens.opticalDebugMode > 12.5f && tokens.opticalDebugMode < 13.5f) {
+                    // Apply the minimal child-reading effect to the exact same real padded
+                    // backdrop crop used by the production renderer, before any optical uniforms.
+                    backdropRenderLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = paddedSize,
+                    ) {
+                        translate(backdropInLayer.x, backdropInLayer.y) {
+                            drawLayer(sourceLayer)
+                        }
+                    }
+                    backdropRenderLayer.topLeft = IntOffset.Zero
+                    backdropRenderLayer.renderEffect = effectProbeEffect
 
                     stageLayer.compositingStrategy = CompositingStrategy.Offscreen
                     stageLayer.record(
