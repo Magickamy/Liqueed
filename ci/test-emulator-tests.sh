@@ -71,6 +71,21 @@ case_run() {
 }
 
 case_run ok 0 ok
+for expected in \
+  'shell settings put system screen_brightness_mode 0' \
+  'shell settings put system screen_brightness 255' \
+  'shell settings put system screen_brightness_float 1.0' \
+  'shell svc power stayon true' \
+  'shell input keyevent KEYCODE_WAKEUP'; do
+  if ! grep -Fxq "$expected" "$tmp/ok.calls"; then
+    echo "display setup: expected adb call: $expected" >&2
+    exit 1
+  fi
+done
+if [[ ! -s "$tmp/ok-out/display-state.txt" ]]; then
+  echo "display setup: expected a saved display-state diagnostic" >&2
+  exit 1
+fi
 case_run sample 0 ok sample
 case_run transient 0 transient
 if ! grep -Fxq 'start-server ' "$tmp/transient.calls"; then
