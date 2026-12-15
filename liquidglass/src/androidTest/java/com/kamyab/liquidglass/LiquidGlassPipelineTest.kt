@@ -256,6 +256,16 @@ class LiquidGlassPipelineTest {
     }
 
     @Test
+    fun realBackdropPassThroughShaderPreservesSampleCoordinates() {
+        // Mode 15 samples the real capture with a minimal RenderEffect child shader.
+        // Rotated output should retain the backdrop's x/y coordinate encoding.
+        val shot = capture(15f)
+        assertRawAligned(shot, 0.5f, 0.5f)
+        assertRawAligned(shot, 0.2f, 0.3f)
+        assertRawAligned(shot, 0.8f, 0.7f)
+    }
+
+    @Test
     fun productionRawBranchReadsSyntheticLayerInput() {
         // Mode 14 exercises the exact Raw diagnostic branch, including its channel rotation.
         // An opaque cyan child must be returned as opaque yellow.
