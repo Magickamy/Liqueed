@@ -112,6 +112,28 @@ fun LiquidGlassSurface(
 
     // Identity RenderEffect used to distinguish a padded-layer copy problem from
     // a RuntimeShader input-coordinate problem. It must return the original input unchanged.
+    // Coordinate-preserving child probe for the real captured backdrop.
+    // Output channels are rotated so the original x/y encoded backdrop can be checked.
+    val backdropPassThroughShader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(
+                """
+                uniform shader background;
+                half4 main(float2 fragCoord) {
+                    half4 sourceColor = background.eval(fragCoord);
+                    return half4(sourceColor.g, sourceColor.b, sourceColor.r, sourceColor.a);
+                }
+                """.trimIndent(),
+            )
+        } else null
+    }
+    val backdropPassThroughEffect = remember(backdropPassThroughShader) {
+        backdropPassThroughShader?.let { shader ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) createEffectProbeEffect(shader)
+            else null
+        }
+    }
+
     val identityProbeShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             RuntimeShader(
@@ -366,6 +388,37 @@ fun LiquidGlassSurface(
                     backdropRenderLayer.topLeft = IntOffset.Zero
                     backdropRenderLayer.renderEffect =
                         if (tokens.opticalDebugMode < 11.5f) null else identityProbeEffect
+
+                    stageLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    stageLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = paddedSize,
+                    ) {
+                        drawLayer(backdropRenderLayer)
+                    }
+                    drawOnSurface {
+                        translate(-margin.toFloat(), -margin.toFloat()) {
+                            drawLayer(stageLayer)
+                        }
+                    }
+                    return@drawBehind
+                }
+
+                if (tokens.opticalDebugMode > 14.5f && tokens.opticalDebugMode < 15.5f) {
+                    // Same real padded GraphicsLayer copy and stage as mode 13, but preserve
+                    // sampled source coordinates in the output (with rotated channels).
+                    backdropRenderLayer.record(
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        size = paddedSize,
+                    ) {
+                        translate(backdropInLayer.x, backdropInLayer.y) {
+                            drawLayer(sourceLayer)
+                        }
+                    }
+                    backdropRenderLayer.topLeft = IntOffset.Zero
+                    backdropRenderLayer.renderEffect = backdropPassThroughEffect
 
                     stageLayer.compositingStrategy = CompositingStrategy.Offscreen
                     stageLayer.record(
