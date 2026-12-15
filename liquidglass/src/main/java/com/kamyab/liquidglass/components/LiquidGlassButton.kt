@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kamyab.liquidglass.core.LiquidGlassSurface
+import com.kamyab.liquidglass.motion.liquidPress
 import com.kamyab.liquidglass.theme.LiquidGlassPresets
 import com.kamyab.liquidglass.theme.LiquidGlassTokens
 
@@ -35,24 +36,12 @@ fun LiquidGlassButton(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (enabled && pressed) 0.965f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "liquidGlassButtonScale",
-    )
 
     LiquidGlassSurface(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                alpha = if (enabled) 1f else 0.52f
-            }
+            .liquidPress(interaction, enabled)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.52f }
             .clickable(
                 interactionSource = interaction,
                 indication = null,
