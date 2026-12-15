@@ -277,6 +277,7 @@ fun LiquidGlassSurface(
                             iridescence = 0f,
                             opticalThickness = 1f,
                             perimeterLensStrength = 1f,
+                            swirl = 0f,
                             blurRadiusPx = 0f,
                             debugMode = 1f,
                         )
@@ -318,6 +319,7 @@ fun LiquidGlassSurface(
                             iridescence = 0f,
                             opticalThickness = 1f,
                             perimeterLensStrength = 1f,
+                            swirl = 0f,
                             blurRadiusPx = 0f,
                             debugMode = 4f,
                         )
