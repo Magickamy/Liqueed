@@ -66,12 +66,24 @@ fun LiquidGlassBackdrop(
                         height = size.height.roundToInt(),
                     )
                     if (captureSize.width > 0 && captureSize.height > 0) {
+                        val contentScope = this
                         backdropLayer.record(
                             density = this,
                             layoutDirection = layoutDirection,
                             size = captureSize,
                         ) {
-                            this@drawWithContent.drawContent()
+                            // drawContent() paints onto the canvas of the scope it is called on,
+                            // which here is the outer window canvas, so the layer stayed empty
+                            // while the background still appeared on screen. Point the content
+                            // scope at this layer's canvas for the duration of the call.
+                            val layerCanvas = drawContext.canvas
+                            val windowCanvas = contentScope.drawContext.canvas
+                            contentScope.drawContext.canvas = layerCanvas
+                            try {
+                                contentScope.drawContent()
+                            } finally {
+                                contentScope.drawContext.canvas = windowCanvas
+                            }
                         }
                         drawLayer(backdropLayer)
                     } else {
