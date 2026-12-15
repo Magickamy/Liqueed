@@ -159,7 +159,7 @@ fun LiquidGlassSurface(
             0.0f to Color.White.copy(alpha = 0.055f),
             0.24f to tokens.tint.copy(alpha = tintAlpha),
             0.72f to tokens.tint.copy(alpha = tintAlpha * 0.32f),
-            1.0f to Color.White.copy(alpha = 0.012f),
+            1.0f to Color.Transparent,
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
@@ -169,16 +169,15 @@ fun LiquidGlassSurface(
             0.0f to Color.White.copy(alpha = 0.11f),
             0.10f to Color.White.copy(alpha = 0.025f),
             0.42f to Color.Transparent,
-            0.88f to tokens.tint.copy(alpha = 0.022f),
-            1.0f to tokens.shadow.copy(alpha = 0.12f),
+            1.0f to Color.Transparent,
         ),
     )
     val contactRim = Brush.linearGradient(
         colorStops = arrayOf(
             0.0f to Color.White.copy(alpha = 0.58f),
             0.26f to Color(0xFFD8F1FF).copy(alpha = 0.48f),
-            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.34f),
-            1.0f to Color.White.copy(alpha = 0.52f),
+            0.62f to Color(0xFFB9C9E8).copy(alpha = 0.22f),
+            1.0f to Color.White.copy(alpha = 0.14f),
         ),
         start = Offset.Zero,
         end = Offset.Infinite,
@@ -187,12 +186,6 @@ fun LiquidGlassSurface(
     Box(
         modifier = modifier
             .onGloballyPositioned { surfacePosition.value = it.positionInRoot() }
-            .shadow(
-                elevation = tokens.elevation,
-                shape = shape,
-                ambientColor = tokens.shadow,
-                spotColor = tokens.shadow,
-            )
             .drawBehind {
                 // Important: capture and process the backdrop before applying the surface clip.
                 // If Modifier.clip(shape) is active while a padded GraphicsLayer is recorded,

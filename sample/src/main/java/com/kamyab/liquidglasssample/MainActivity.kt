@@ -362,66 +362,11 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0 · Optical engine test",
+                "Liqueed · 0.6.0 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
             )
-            Spacer(Modifier.height(96.dp))
-        }
-
-        var selectedTab by remember { mutableIntStateOf(1) }
-        LiquidGlassTabBar(
-            tabs = sampleTabs,
-            selectedIndex = selectedTab,
-            onSelect = { selectedTab = it },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 28.dp, vertical = 14.dp),
-            tokens = tokens,
-        )
-    }
-}
-
-private val sampleTabs = listOf(
-    LiquidGlassTab("Home") { tint -> TabGlyph(0, tint) },
-    LiquidGlassTab("Analytics") { tint -> TabGlyph(1, tint) },
-    LiquidGlassTab("People") { tint -> TabGlyph(2, tint) },
-)
-
-@Composable
-private fun TabGlyph(kind: Int, tint: Color) {
-    Canvas(Modifier.size(26.dp)) {
-        val w = size.width
-        val h = size.height
-        when (kind) {
-            0 -> {
-                val roof = Path().apply {
-                    moveTo(w * 0.5f, h * 0.08f)
-                    lineTo(w * 0.94f, h * 0.48f)
-                    lineTo(w * 0.82f, h * 0.48f)
-                    lineTo(w * 0.82f, h * 0.9f)
-                    lineTo(w * 0.18f, h * 0.9f)
-                    lineTo(w * 0.18f, h * 0.48f)
-                    lineTo(w * 0.06f, h * 0.48f)
-                    close()
-                }
-                drawPath(roof, tint)
-            }
-            1 -> {
-                drawRoundRect(tint, Offset(w * 0.08f, h * 0.08f), Size(w * 0.84f, h * 0.84f), androidx.compose.ui.geometry.CornerRadius(w * 0.26f), style = Stroke(w * 0.14f))
-                val line = Path().apply {
-                    moveTo(w * 0.26f, h * 0.62f)
-                    lineTo(w * 0.42f, h * 0.46f)
-                    lineTo(w * 0.54f, h * 0.56f)
-                    lineTo(w * 0.72f, h * 0.36f)
-                }
-                drawPath(line, tint, style = Stroke(w * 0.09f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-            }
-            else -> {
-                drawCircle(tint, w * 0.18f, Offset(w * 0.38f, h * 0.3f))
-                drawCircle(tint, w * 0.14f, Offset(w * 0.72f, h * 0.36f))
-                drawRoundRect(tint, Offset(w * 0.1f, h * 0.55f), Size(w * 0.56f, h * 0.36f), androidx.compose.ui.geometry.CornerRadius(w * 0.18f))
-                drawRoundRect(tint, Offset(w * 0.58f, h * 0.6f), Size(w * 0.34f, h * 0.31f), androidx.compose.ui.geometry.CornerRadius(w * 0.14f))
-            }
         }
     }
 }

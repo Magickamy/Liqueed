@@ -11,16 +11,16 @@ android {
         applicationId = "com.kamyab.liquidglasssample"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.6.0-alpha2"
+        versionCode = 16
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        // Optimised build for judging real performance: R8-minified, not debuggable, signed with
+        // Optimised build for judging real performance: not debuggable (R8 is off: minified builds crashed on launch), signed with
         // the debug key so it installs directly. Debug builds run Compose far slower.
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

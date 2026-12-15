@@ -247,7 +247,7 @@ internal object LiquidGlassRefractionShader {
             ));
             float3 coolHighlight = float3(0.66, 0.86, 1.0);
             color += coolHighlight *
-                (fresnel * 0.24 + specular * 0.30) *
+                (fresnel * 0.24) *
                 uOpticalThickness;
             color += float3(0.025, 0.055, 0.09) *
                 contact * 0.12 * uOpticalThickness;
