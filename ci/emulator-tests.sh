@@ -91,6 +91,40 @@ if [[ "$booted" != true ]]; then
   exit 70
 fi
 
+# Headless Android emulators can boot with automatic brightness or a dim display state.
+# Force a deterministic, awake, full-brightness display before pixel-based screenshots.
+prepare_display() {
+  local setting_error=false
+  adb_t shell settings put system screen_brightness_mode 0 || setting_error=true
+  adb_t shell settings put system screen_brightness 255 || setting_error=true
+  adb_t shell settings put system screen_brightness_float 1.0 || setting_error=true
+  adb_t shell settings put system screen_auto_brightness_adj 0 || setting_error=true
+  adb_t shell settings put system screen_off_timeout 2147483647 || setting_error=true
+  adb_t shell settings put global low_power 0 || setting_error=true
+  adb_t shell svc power stayon true || setting_error=true
+  adb_t shell input keyevent KEYCODE_WAKEUP || setting_error=true
+  sleep 2
+
+  {
+    echo "screen_brightness_mode=$(adb_t shell settings get system screen_brightness_mode 2>&1)"
+    echo "screen_brightness=$(adb_t shell settings get system screen_brightness 2>&1)"
+    echo "screen_brightness_float=$(adb_t shell settings get system screen_brightness_float 2>&1)"
+    echo "screen_auto_brightness_adj=$(adb_t shell settings get system screen_auto_brightness_adj 2>&1)"
+    echo "screen_off_timeout=$(adb_t shell settings get system screen_off_timeout 2>&1)"
+    adb_t shell dumpsys power
+  } > "$OUT_DIR/display-state.txt" 2>&1 || setting_error=true
+
+  if [[ "$setting_error" == true ]]; then
+    fail "Could not force and verify a stable full-brightness emulator display."
+    return 1
+  fi
+  echo "Emulator display forced to manual brightness 255 / float 1.0; stay-awake enabled."
+}
+
+if ! prepare_display; then
+  exit 70
+fi
+
 if ! adb_t shell mkdir -p "$SHOTS" >/dev/null 2>&1; then
   fail "ADB failed before tests while preparing screenshot storage."
   exit 70
