@@ -1,8 +1,8 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -24,10 +24,9 @@ jobs:
           gradle-version: "8.9"
       - name: Build optimised APK
         run: gradle --no-daemon assembleRelease
-      - name: Publish GitHub release
+      - name: Attach APK to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp sample/build/outputs/apk/release/sample-release.apk "Liqueed-${GITHUB_REF_NAME}.apk"
-          gh release create "$GITHUB_REF_NAME" "Liqueed-${GITHUB_REF_NAME}.apk" \
-            --title "Liqueed ${GITHUB_REF_NAME#v} — first release" --notes-file RELEASE_NOTES.md
+          cp sample/build/outputs/apk/release/sample-release.apk "Liqueed-${{ github.event.release.tag_name }}.apk"
+          gh release upload "${{ github.event.release.tag_name }}" "Liqueed-${{ github.event.release.tag_name }}.apk" --clobber
