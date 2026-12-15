@@ -36,7 +36,7 @@ data class LiquidGlassTokens(
         require(iridescence.isFinite() && iridescence in 0f..1f) { "iridescence must be between 0 and 1." }
         require(opticalThickness.isFinite() && opticalThickness in 0f..1f) { "opticalThickness must be between 0 and 1." }
         require(perimeterLensStrength.isFinite() && perimeterLensStrength in 0f..1f) { "perimeterLensStrength must be between 0 and 1." }
-        require(opticalDebugMode.isFinite() && opticalDebugMode in 0f..12f) { "opticalDebugMode must be between 0 and 12." }
+        require(opticalDebugMode.isFinite() && opticalDebugMode in 0f..14f) { "opticalDebugMode must be between 0 and 14." }
         require(radius.value.isFinite() && radius.value >= 0f) { "radius must be finite and non-negative." }
         require(borderWidth.value.isFinite() && borderWidth.value >= 0f) { "borderWidth must be finite and non-negative." }
         require(elevation.value.isFinite() && elevation.value >= 0f) { "elevation must be finite and non-negative." }
