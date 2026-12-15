@@ -252,6 +252,32 @@ class LiquidGlassPipelineTest {
     }
 
     @Test
+    fun productionRawBranchReadsSyntheticLayerInput() {
+        // Mode 14 exercises the exact Raw diagnostic branch, including its channel rotation.
+        // An opaque cyan child must be returned as opaque yellow.
+        val (pixel, _) = probe(capture(14f), 0.5f, 0.5f)
+        assertTrue(
+            "Production Raw branch should read cyan synthetic input as yellow, was " + describe(pixel),
+            AndroidColor.red(pixel) > 210 &&
+                AndroidColor.green(pixel) > 210 &&
+                AndroidColor.blue(pixel) < 40,
+        )
+    }
+
+    @Test
+    fun runtimeEffectProbeReadsCapturedBackdropLayer() {
+        // Mode 13 applies the minimal child shader to the real padded capture. It should
+        // produce magenta only when the RenderEffect child sees non-transparent backdrop pixels.
+        val (pixel, _) = probe(capture(13f), 0.5f, 0.5f)
+        assertTrue(
+            "Minimal RenderEffect should read the real captured layer as magenta, was " + describe(pixel),
+            AndroidColor.red(pixel) > 210 &&
+                AndroidColor.green(pixel) < 40 &&
+                AndroidColor.blue(pixel) > 210,
+        )
+    }
+
+    @Test
     fun runtimeEffectProbeReadsSyntheticLayerInput() {
         // Mode 8 is the minimal RenderEffect child-sampling control. Cyan input is returned
         // as opaque magenta; transparent child input would leave the patterned backdrop visible.
