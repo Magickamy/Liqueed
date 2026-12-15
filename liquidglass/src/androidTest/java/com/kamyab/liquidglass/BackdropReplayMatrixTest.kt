@@ -129,9 +129,10 @@ class BackdropReplayMatrixTest {
                     abs(got.second - expected.second) <= 6 &&
                     abs(got.third - expected.third) <= 6
                 if (!ok) empty++
-                report.append("\n  record=$r replay=$p -> $got ${if (ok) "drew the backdrop" else "EMPTY"}")
+                report.append(" ; $r/$p=${if (ok) "OK" else "EMPTY$got"}")
             }
         }
-        assertTrue("$empty of 12 combinations replayed nothing (expected $expected).$report", empty == 0)
+        // One line: the Gradle console shows only the first two lines of a failure message.
+        assertTrue("$empty of 12 replayed nothing (expected $expected)$report", empty == 0)
     }
 }
