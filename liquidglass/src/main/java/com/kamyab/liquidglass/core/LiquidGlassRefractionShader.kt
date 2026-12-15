@@ -23,6 +23,7 @@ internal object LiquidGlassRefractionShader {
         uniform float uIridescence;
         uniform float uOpticalThickness;
         uniform float uPerimeterLensStrength;
+        uniform float uSwirl;
         uniform float uBlurRadiusPx;
         uniform float uDebugMode;
         uniform float2 uLightDirection;
@@ -30,8 +31,15 @@ internal object LiquidGlassRefractionShader {
         // RuntimeShader coordinates are local to the padded effect layer. uSampleMin/Max are
         // the real backdrop's pixel centres in that space, not the glass surface bounds: rays
         // may legitimately sample outside the glass silhouette.
+        // Mirror at the backdrop edge instead of clamping to it: a clamp smears the last pixel
+        // column into a streak (and a visible line) when strong refraction samples past the edge.
         float2 clampBackdropCoord(float2 point) {
-            return clamp(point, uSampleMin, max(uSampleMax, uSampleMin));
+            float2 lo = uSampleMin;
+            float2 hi = max(uSampleMax, uSampleMin);
+            float2 p = point;
+            p = p < lo ? 2.0 * lo - p : p;
+            p = p > hi ? 2.0 * hi - p : p;
+            return clamp(p, lo, hi);
         }
 
         // Sample the RenderEffect child directly inside main(). This keeps every eval()
@@ -97,30 +105,37 @@ internal object LiquidGlassRefractionShader {
             // Convex-bevel refraction: the rim shows content from OUTSIDE the silhouette,
             // pulled in along the surface normal. The offset shrinks towards the centre, so
             // the image is compressed at the rim and the mapping never folds back on itself.
-            float displacement = uRefractionPx *
+            float rawDisplacement = uRefractionPx *
                 uPerimeterLensStrength *
                 uOpticalThickness *
                 lensProfile * 0.85;
-            float2 sampleLocal = localPoint + boundaryNormal * displacement;
+            // Soft-saturate so high strengths keep growing smoothly instead of over-compressing
+            // the rim (which produced doubled glyphs and a visible crease at the corners).
+            float displacementCap = bevel * 0.9;
+            float displacement = rawDisplacement / (1.0 + rawDisplacement / displacementCap);
+            float2 tangent = float2(-boundaryNormal.y, boundaryNormal.x);
+            float2 sampleLocal = localPoint +
+                boundaryNormal * displacement +
+                tangent * displacement * uSwirl * 1.2;
 
             // Add a small, continuous center magnification so the surface reads as one volume.
             float centerWeight = smoothstep(0.34, 1.0, depth);
             float centerScale = 1.0 - 0.018 * centerWeight * uOpticalThickness;
             sampleLocal *= centerScale;
 
-            // Each rounded corner is a radial lens region in addition to the general perimeter.
+            // Rounded corners get a little extra radial magnification. It is kept small and is
+            // tied to the same profile so it cannot create its own seam.
             float radius = radiusForPoint(localPoint);
             float2 cornerBase = halfSize - float2(radius);
             float2 cornerQ = abs(localPoint) - cornerBase;
             float cornerDepth = min(max(cornerQ.x, 0.0), max(cornerQ.y, 0.0));
             float cornerMask = radius > 0.5
-                ? smoothstep(0.0, max(radius * 0.18, 1.0), cornerDepth)
+                ? smoothstep(0.0, max(radius * 0.45, 1.0), cornerDepth)
                 : 0.0;
 
             float2 cornerCenter = sign(localPoint) * cornerBase;
-            float2 cornerVector = localPoint - cornerCenter;
             float cornerScale = 1.0 +
-                0.30 * cornerMask * lensProfile *
+                0.10 * cornerMask * lensProfile *
                 uPerimeterLensStrength * uOpticalThickness;
             sampleLocal = cornerCenter + (sampleLocal - cornerCenter) * cornerScale;
 

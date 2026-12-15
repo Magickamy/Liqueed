@@ -534,6 +534,7 @@ fun LiquidGlassSurface(
                         iridescence = tokens.iridescence,
                         opticalThickness = tokens.opticalThickness,
                         perimeterLensStrength = tokens.perimeterLensStrength,
+                        swirl = tokens.swirl,
                         blurRadiusPx = blurRadiusPx,
                         debugMode = tokens.opticalDebugMode,
                     )
@@ -599,6 +600,7 @@ private data class RefractionUniforms(
     val iridescence: Float,
     val opticalThickness: Float,
     val perimeterLensStrength: Float,
+    val swirl: Float,
     val blurRadiusPx: Float,
     val debugMode: Float,
 )
@@ -628,6 +630,7 @@ private class RefractionEffectCache {
         shader.setFloatUniform("uIridescence", next.iridescence)
         shader.setFloatUniform("uOpticalThickness", next.opticalThickness)
         shader.setFloatUniform("uPerimeterLensStrength", next.perimeterLensStrength)
+        shader.setFloatUniform("uSwirl", next.swirl)
         shader.setFloatUniform("uBlurRadiusPx", next.blurRadiusPx)
         shader.setFloatUniform("uDebugMode", next.debugMode)
         shader.setFloatUniform("uLightDirection", -0.58f, -0.81f)

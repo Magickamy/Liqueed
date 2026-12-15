@@ -90,13 +90,14 @@ private fun DeviceTestScreen() {
     }
 
     var preset by remember { mutableStateOf("Aurora") }
-    var opacity by remember { mutableFloatStateOf(0.07f) }
-    var refraction by remember { mutableFloatStateOf(0.96f) }
-    var blur by remember { mutableFloatStateOf(0.24f) }
-    var chromatic by remember { mutableFloatStateOf(0.10f) }
-    var iridescence by remember { mutableFloatStateOf(0.24f) }
-    var thickness by remember { mutableFloatStateOf(0.96f) }
+    var opacity by remember { mutableFloatStateOf(0.0f) }
+    var refraction by remember { mutableFloatStateOf(1.0f) }
+    var blur by remember { mutableFloatStateOf(0.06f) }
+    var chromatic by remember { mutableFloatStateOf(1.0f) }
+    var iridescence by remember { mutableFloatStateOf(1.0f) }
+    var thickness by remember { mutableFloatStateOf(1.0f) }
     var perimeterLens by remember { mutableFloatStateOf(1.0f) }
+    var swirl by remember { mutableFloatStateOf(0.0f) }
     var debugMode by remember { mutableStateOf("Material") }
     var enabled by remember { mutableStateOf(true) }
 
@@ -114,6 +115,7 @@ private fun DeviceTestScreen() {
         iridescence = iridescence,
         opticalThickness = thickness,
         perimeterLensStrength = perimeterLens,
+        swirl = swirl,
         opticalDebugMode = when (debugMode) {
             "Raw" -> 1f
             "Blur" -> 2f
@@ -308,6 +310,7 @@ private fun DeviceTestScreen() {
             OpticalSlider("Internal reflections", iridescence, { iridescence = it }, enabled, tokens)
             OpticalSlider("Optical thickness", thickness, { thickness = it }, enabled, tokens)
             OpticalSlider("Perimeter lens", perimeterLens, { perimeterLens = it }, enabled, tokens)
+            OpticalSlider("Swirl", swirl, { swirl = it }, enabled, tokens)
 
             LiquidGlassSurface(
                 Modifier.fillMaxWidth(),
@@ -337,13 +340,14 @@ private fun DeviceTestScreen() {
                     sceneName = "Ref Field"
                     customImage = null
                     preset = "Clear"
-                    opacity = 0.07f
-                    refraction = 0.96f
-                    blur = 0.24f
-                    chromatic = 0.10f
-                    iridescence = 0.24f
-                    thickness = 0.96f
+                    opacity = 0.0f
+                    refraction = 1.0f
+                    blur = 0.06f
+                    chromatic = 1.0f
+                    iridescence = 1.0f
+                    thickness = 1.0f
                     perimeterLens = 1.0f
+                    swirl = 0.0f
                     debugMode = "Material"
                     enabled = true
                 },
@@ -357,7 +361,7 @@ private fun DeviceTestScreen() {
                 )
             }
             Text(
-                "Liqueed · 0.5.0-alpha11 · Optical engine test",
+                "Liqueed · 0.5.0 · Optical engine test",
                 color = Color.White.copy(alpha = 0.52f),
                 fontSize = 10.sp,
                 modifier = Modifier.align(Alignment.CenterHorizontally),
